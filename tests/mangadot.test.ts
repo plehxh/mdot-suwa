@@ -619,6 +619,12 @@ describe("MangaDotSource", () => {
       sync_reading_progress: true,
     });
 
+    const form = await validated.getSettingsPage!();
+    const filteringSection = form?.sections.find(
+      (section) => section.header === "Content Filtering",
+    );
+    expect(filteringSection?.footer).toContain("bypassed");
+
     const search = await validated.getSearchResults(
       { filters: { library: "in" } },
       1,
@@ -825,6 +831,12 @@ describe("MangaDotSource", () => {
 
     const pages = await validated.getChapterPages!("2688", "vol:3578107");
     expect(pages.length).toBe(199);
+
+    const form = await validated.getSettingsPage!();
+    const filteringSection = form?.sections.find(
+      (section) => section.header === "Content Filtering",
+    );
+    expect(filteringSection?.footer).toContain("account filters also apply");
 
     const search = await validated.getSearchResults({ filters: { volumes: "with" } }, 1);
     expect(search.items.length).toBeGreaterThan(0);

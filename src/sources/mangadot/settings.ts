@@ -307,6 +307,12 @@ export async function buildSettingsForm(
     }),
   );
 
+  const filteringFooter = !user
+    ? "Adult Mode shows all content (SFW and 18+ together). Hidden genres and tags apply across Home, Feeds, and Search unless explicitly searched."
+    : current.bypassAccountFilters
+      ? "Adult Mode shows all content (SFW and 18+ together). MangaDot account filters are bypassed — only the filters above apply across Home, Feeds, and Search."
+      : "Adult Mode shows all content (SFW and 18+ together). Your MangaDot account filters also apply automatically alongside these — enable Bypass MangaDot Account Filters under Account to ignore them.";
+
   return {
     sections: [
       {
@@ -364,8 +370,7 @@ export async function buildSettingsForm(
       },
       {
         header: "Content Filtering",
-        footer:
-          "Adult Mode shows all content (SFW and 18+ together). Hidden genres and tags apply across Home, Feeds, and Search unless explicitly searched.",
+        footer: filteringFooter,
         views: [
           UIPicker({
             id: SETTING_KEYS.adultMode,

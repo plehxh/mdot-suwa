@@ -108,7 +108,7 @@ export default class MangaDotSource implements Delegate {
   static info: SourceInfo = {
     id: "all.mangadot.net",
     name: "MangaDot",
-    version: 1.3,
+    version: 1.4,
     website: BASE_URL,
     thumbnail: "mangadot.png",
     rating: ContentRating.SUGGESTIVE,
@@ -613,9 +613,9 @@ export default class MangaDotSource implements Delegate {
       return this.applyStatusBadges(items, statusMap);
     }
 
-    // When global hidden genres/tags are set, query /api/search so MangaDot
-    // excludes them server-side on Home sections too.
-    if (hasGlobalTermFilters) {
+    // When global hidden genres/tags or account filter bypass are active,
+    // query /api/search so MangaDot applies those rules on Home sections too.
+    if (hasGlobalTermFilters || settings.bypassAccountFilters) {
       const sortBy =
         sectionKey === "most_tracked"
           ? "tracked"
