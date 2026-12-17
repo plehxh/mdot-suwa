@@ -72,6 +72,7 @@ import {
 } from "./constants.js";
 import {
   buildChapterList,
+  parseChapterId,
   parseChapterPages,
   parseMangaContent,
   parseMangaItem,
@@ -1173,12 +1174,12 @@ export default class MangaDotSource implements Delegate {
   }
 
   async getChapterPages(
-    _contentId: string,
+    contentId: string,
     chapterId: string,
   ): Promise<ChapterPage[]> {
-    const uploadId = chapterId.replace(/^(?:ch|vol):/, "");
+    const { uploadId, segment } = parseChapterId(chapterId);
     const data = await this.fetchJson<UploadImagesResponse>(
-      `/api/uploads/${uploadId}/images`,
+      `/api/${segment}/${uploadId}/images`,
     );
     const pages = parseChapterPages(data.images ?? []);
     const numericId = Number(uploadId);
@@ -1186,6 +1187,12 @@ export default class MangaDotSource implements Delegate {
       this.storePageCount(numericId, pages.length);
       this.completedUploads.delete(numericId);
     }
+
+    const mangaId = data.manga?.id ?? Number(contentId);
+    if (Number.isFinite(mangaId) && mangaId > 0) {
+      void this.client.post(`/api/manga/${mangaId}/view`, {}).catch(() => {});
+    }
+
     return pages;
   }
 
@@ -1256,7 +1263,8 @@ export default class MangaDotSource implements Delegate {
     if (!user || !settings.syncReadingProgress) return;
 
     const mangaId = Number(contentId);
-    const uploadId = Number(chapterId.replace(/^(?:ch|vol):/, ""));
+    const parsed = parseChapterId(chapterId);
+    const uploadId = Number(parsed.uploadId);
     if (!Number.isFinite(mangaId) || !Number.isFinite(uploadId)) return;
 
     const currentPage = Math.max(0, Math.floor(page));
@@ -1272,7 +1280,7 @@ export default class MangaDotSource implements Delegate {
     const payload: Record<string, number | string> = {
       chapter_id: uploadId,
       manga_id: mangaId,
-      source: "user",
+      source: parsed.source,
       current_page: currentPage,
       is_completed: isCompleted,
       mode: "long-strip",
@@ -1302,7 +1310,8 @@ export default class MangaDotSource implements Delegate {
     if (!user || !settings.syncReadingProgress) return;
 
     const mangaId = Number(contentId);
-    const uploadId = Number(chapterId.replace(/^(?:ch|vol):/, ""));
+    const parsed = parseChapterId(chapterId);
+    const uploadId = Number(parsed.uploadId);
     if (!Number.isFinite(mangaId) || !Number.isFinite(uploadId)) return;
     if (this.completedUploads.has(uploadId)) return;
     this.completedUploads.add(uploadId);
@@ -1311,7 +1320,7 @@ export default class MangaDotSource implements Delegate {
     const payload: Record<string, number | string> = {
       chapter_id: uploadId,
       manga_id: mangaId,
-      source: "user",
+      source: parsed.source,
       current_page: totalPages ?? 0,
       is_completed: 1,
       mode: "long-strip",

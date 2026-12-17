@@ -231,5 +231,8 @@ export interface UploadImage {
 }
 
 export interface UploadImagesResponse {
+  manga?: {
+    id?: number;
+  };
   images: UploadImage[];
 }

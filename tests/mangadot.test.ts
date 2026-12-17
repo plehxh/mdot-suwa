@@ -909,6 +909,68 @@ describe("MangaDotSource", () => {
     ]);
   });
 
+  it("routes non-user chapters to /api/chapters, sends view pings, and preserves chapter source in progress sync", async () => {
+    const { raw, validated } = createSource(true);
+    const getSpy = vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
+      if (url.includes("/api/auth/get-session")) {
+        return makeResponse({
+          session: { id: "s1", userId: "u1" },
+          user: { id: "u1", username: "plehh" },
+        }) as any;
+      }
+      if (url.includes("/volumes")) return makeResponse([]) as any;
+      if (url.includes("/chapters/list")) {
+        return makeResponse([
+          {
+            id: 9001,
+            chapter_number: 1,
+            language: "en",
+            page_count: 20,
+            source: "imported",
+            date_added: "2026-12-17 11:00:00+00",
+          },
+          {
+            id: 9002,
+            chapter_number: 2,
+            language: "en",
+            page_count: 18,
+            source: "user",
+            date_added: "2026-12-17 12:00:00+00",
+          },
+        ]) as any;
+      }
+      if (url.includes("/api/chapters/9001/images")) {
+        return makeResponse({ manga: { id: 2688 }, images: SAMPLE_IMAGES.images }) as any;
+      }
+      if (url.includes("/api/uploads/9002/images")) {
+        return makeResponse(SAMPLE_IMAGES) as any;
+      }
+      return makeResponse({}) as any;
+    });
+    const postSpy = vi.spyOn(raw.client, "post").mockResolvedValue(
+      makeResponse({}) as any,
+    );
+
+    const chapters = await validated.getChapters!("2688");
+    expect(chapters.map((c) => c.id)).toEqual(["ch:9002", "ch:imported:9001"]);
+
+    const pages = await validated.getChapterPages!("2688", "ch:imported:9001");
+    expect(pages).toHaveLength(2);
+    expect(getSpy).toHaveBeenCalledWith("/api/chapters/9001/images", undefined);
+    expect(postSpy).toHaveBeenCalledWith("/api/manga/2688/view", {});
+
+    await validated.onPageRead!("2688", "ch:imported:9001", 1);
+    expect(postSpy).toHaveBeenCalledWith("/api/progress", {
+      chapter_id: 9001,
+      manga_id: 2688,
+      source: "imported",
+      current_page: 1,
+      total_pages: 2,
+      is_completed: 0,
+      mode: "long-strip",
+    });
+  });
+
   it("parses real captured HAR payloads when local test HAR is present", async () => {
     const harPath = path.resolve(process.cwd(), "test/mangadot.net.har");
     if (!fs.existsSync(harPath)) return;

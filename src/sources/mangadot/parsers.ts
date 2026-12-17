@@ -606,6 +606,50 @@ function matchesLanguages(
   return allowed.has(lang.trim().toLowerCase());
 }
 
+export interface ParsedChapterId {
+  uploadId: string;
+  segment: "uploads" | "chapters";
+  source: string;
+  isVolume: boolean;
+}
+
+export function parseChapterId(chapterId: string): ParsedChapterId {
+  if (chapterId.startsWith("vol:")) {
+    return {
+      uploadId: chapterId.slice(4),
+      segment: "uploads",
+      source: "user",
+      isVolume: true,
+    };
+  }
+  if (chapterId.startsWith("ch:")) {
+    const rest = chapterId.slice(3);
+    const sep = rest.indexOf(":");
+    if (sep > 0) {
+      const source = rest.slice(0, sep);
+      const uploadId = rest.slice(sep + 1);
+      return {
+        uploadId,
+        segment: source === "user" ? "uploads" : "chapters",
+        source,
+        isVolume: false,
+      };
+    }
+    return {
+      uploadId: rest,
+      segment: "uploads",
+      source: "user",
+      isVolume: false,
+    };
+  }
+  return {
+    uploadId: chapterId,
+    segment: "uploads",
+    source: "user",
+    isVolume: false,
+  };
+}
+
 export function buildChapterList(
   chapters: ChapterRow[],
   volumes: VolumeRow[],
@@ -694,11 +738,13 @@ export function buildChapterList(
   if (includeChapters) {
     for (const ch of filteredChapters) {
       const chapterNumber = parseNumeric(ch.chapter_number) ?? 0;
+      const source = ch.source?.trim() || "user";
+      const id = source === "user" ? `ch:${ch.id}` : `ch:${source}:${ch.id}`;
       const entry: Chapter = {
-        id: `ch:${ch.id}`,
+        id,
         index: output.length,
         number: chapterNumber,
-        webUrl: `${BASE_URL}/chapter/${ch.id}?source=${ch.source ?? "user"}`,
+        webUrl: `${BASE_URL}/chapter/${ch.id}?source=${source}`,
       };
 
       const volumeNumber = parseNumeric(ch.volume_number);
