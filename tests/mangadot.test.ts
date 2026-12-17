@@ -11,6 +11,8 @@ import { wrapDelegateWithValidation } from "@suwatte/toolchain/validate";
 import { ContentRating, ContentStatus, ContentType, ReadingMode, TrackStatus } from "@suwatte/toolchain/types";
 import { parseCompletedChapters } from "../src/sources/mangadot/account.js";
 import MangaDotSource from "../src/sources/mangadot/index.js";
+import { parseMangaContent } from "../src/sources/mangadot/parsers.js";
+import { DEFAULT_SETTINGS } from "../src/sources/mangadot/settings.js";
 import { decodeTurboStreamText } from "../src/sources/mangadot/turbo.js";
 
 function makeResponse(
@@ -499,6 +501,10 @@ describe("MangaDotSource", () => {
     expect(content.contentType).toBe(ContentType.MANHWA);
     expect(content.readingMode).toBe(ReadingMode.VERTICAL);
     expect(content.endpoints).toEqual({ anilist: "117460", mal: "147727" });
+    expect(content.links).toEqual([
+      { title: "AniList", url: "https://anilist.co/manga/117460" },
+      { title: "MyAnimeList", url: "https://myanimelist.net/manga/147727" },
+    ]);
     expect(content.credits).toHaveLength(2);
     expect(content.genres?.map((g) => g.title)).toEqual(["Action", "Fantasy"]);
     expect(content.properties?.[0].title).toBe("Themes");
@@ -845,6 +851,64 @@ describe("MangaDotSource", () => {
     expect(decoded.pointer).toBe("direct-value");
   });
 
+  it("parses nested tag categories, external links, and array relations safely", () => {
+    const loader = {
+      mangaData: {
+        manga: {
+          id: 500,
+          title: "Nested Tag Test",
+          photo: "/uploads/cover.webp",
+          status: "Ongoing",
+          country_of_origin: "JP",
+          content_rating: "safe",
+          tags: [
+            {
+              category: "Themes",
+              is_adult: false,
+              tags: [
+                { name: "Time Travel", is_adult: false },
+                { name: "Gore", is_adult: true },
+              ],
+            },
+            {
+              category: "Sexual Content",
+              is_adult: true,
+              tags: [{ name: "Nudity", is_adult: true }],
+            },
+          ],
+          anilist_id: 123,
+          mangabaka_id: 456,
+          anime_planet_id: "nested-tag-test",
+          source_url: "https://example.org/official",
+        },
+      },
+      relationsData: { relations: [] },
+    };
+
+    const safeContent = parseMangaContent(loader, DEFAULT_SETTINGS, true);
+    expect(safeContent.properties).toHaveLength(1);
+    expect(safeContent.properties?.[0].title).toBe("Themes");
+    expect(safeContent.properties?.[0].tags.map((t) => t.title)).toEqual([
+      "Time Travel",
+    ]);
+    expect(safeContent.collections).toBeUndefined();
+    expect(safeContent.links).toEqual([
+      { title: "AniList", url: "https://anilist.co/manga/123" },
+      { title: "MangaBaka", url: "https://mangabaka.org/456" },
+      {
+        title: "Anime-Planet",
+        url: "https://www.anime-planet.com/manga/nested-tag-test",
+      },
+      { title: "Source", url: "https://example.org/official" },
+    ]);
+
+    const adultContent = parseMangaContent(loader, DEFAULT_SETTINGS, false);
+    expect(adultContent.properties?.map((p) => p.title)).toEqual([
+      "Themes",
+      "Sexual Content",
+    ]);
+  });
+
   it("parses real captured HAR payloads when local test HAR is present", async () => {
     const harPath = path.resolve(process.cwd(), "test/mangadot.net.har");
     if (!fs.existsSync(harPath)) return;
@@ -896,6 +960,8 @@ describe("MangaDotSource", () => {
     const content = await validated.getContent("2688");
     expect(content.title).toBe("On the Balcony Again Today");
     expect(content.endpoints?.anilist).toBe("154705");
+    expect(content.properties?.length).toBeGreaterThan(0);
+    expect(content.links?.some((l) => l.title === "AniList")).toBe(true);
     expect(content.trackStatus).toBe(TrackStatus.READING);
 
     const chapters = await validated.getChapters!("2688");

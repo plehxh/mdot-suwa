@@ -15,6 +15,7 @@ import {
   type Statistics,
   type Tag,
   type TagSection,
+  type WebLink,
 } from "@suwatte/toolchain/types";
 import { ADULT_GENRES, BASE_URL, LANGUAGE_BCP47_MAP } from "./constants.js";
 import { parseTrackStatus } from "./account.js";
@@ -22,7 +23,10 @@ import type { SourceSettings, TitleLanguage } from "./settings.js";
 import type {
   ChapterRow,
   MangaDetailLoaderData,
+  MangaDetailRecord,
   MangaSummary,
+  MangaTag,
+  MangaTagCategory,
   RelatedManga,
   UploadGroup,
   UploadImage,
@@ -241,6 +245,68 @@ function formatRelationLabel(key: string): string {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function isTagCategory(
+  entry: MangaTagCategory | MangaTag,
+): entry is MangaTagCategory {
+  return Array.isArray((entry as MangaTagCategory).tags);
+}
+
+function buildExternalLinks(manga: MangaDetailRecord): WebLink[] {
+  const links: WebLink[] = [];
+  const pushId = (
+    title: string,
+    id: number | string | null | undefined,
+    buildUrl: (clean: string) => string,
+  ) => {
+    if (id === null || id === undefined) return;
+    const clean = String(id).trim();
+    if (clean) {
+      links.push({ title, url: buildUrl(clean) });
+    }
+  };
+
+  pushId("AniList", manga.anilist_id, (id) => `https://anilist.co/manga/${id}`);
+  pushId(
+    "MyAnimeList",
+    manga.mal_id,
+    (id) => `https://myanimelist.net/manga/${id}`,
+  );
+  pushId("MangaBaka", manga.mangabaka_id, (id) => `https://mangabaka.org/${id}`);
+  pushId(
+    "MangaUpdates",
+    manga.mangaupdates_id,
+    (id) => `https://www.mangaupdates.com/series/${id}`,
+  );
+  pushId("Kitsu", manga.kitsu_id, (id) => `https://kitsu.app/manga/${id}`);
+  pushId(
+    "Anime-Planet",
+    manga.anime_planet_id,
+    (id) => `https://www.anime-planet.com/manga/${id}`,
+  );
+  pushId(
+    "Shikimori",
+    manga.shikimori_id,
+    (id) => `https://shikimori.io/mangas/${id}`,
+  );
+  pushId(
+    "Anime News Network",
+    manga.ann_id,
+    (id) => `https://www.animenewsnetwork.com/encyclopedia/manga.php?id=${id}`,
+  );
+  pushId(
+    "MangaDex",
+    manga.mangadex_id,
+    (id) => `https://mangadex.org/title/${id}`,
+  );
+
+  const sourceUrl = manga.source_url?.trim();
+  if (sourceUrl && /^https?:\/\//i.test(sourceUrl)) {
+    links.push({ title: "Source", url: sourceUrl });
+  }
+
+  return links;
+}
+
 export function parseMangaContent(
   loader: MangaDetailLoaderData,
   settings: SourceSettings,
@@ -302,22 +368,35 @@ export function parseMangaContent(
     }));
 
   const tagGroups = new Map<string, Tag[]>();
-  for (const tag of manga.tags ?? []) {
-    if (!tag.name?.trim()) continue;
-    if (safeMode && tag.is_adult) continue;
+  const addTag = (categoryName: string, tag: MangaTag, categoryAdult = false) => {
+    const name = tag.name?.trim();
+    if (!name) return;
+    const isAdult = Boolean(categoryAdult || tag.is_adult);
+    if (safeMode && isAdult) return;
 
-    const category = tag.category?.trim() || "Tags";
+    const category = categoryName.trim() || "Tags";
     const list = tagGroups.get(category) ?? [];
     list.push({
-      id: tag.name,
-      title: tag.name,
-      rating: tag.is_adult ? ContentRating.MATURE : ContentRating.EVERYONE,
+      id: name,
+      title: name,
+      rating: isAdult ? ContentRating.MATURE : ContentRating.EVERYONE,
       destination: SearchDestination(
-        { filters: { tags: { include: [tag.name], exclude: [] } } },
-        tag.name,
+        { filters: { tags: { include: [name], exclude: [] } } },
+        name,
       ),
     });
     tagGroups.set(category, list);
+  };
+
+  for (const entry of manga.tags ?? []) {
+    if (isTagCategory(entry)) {
+      if (safeMode && entry.is_adult) continue;
+      for (const tag of entry.tags) {
+        addTag(entry.category || "Tags", tag, Boolean(entry.is_adult));
+      }
+    } else {
+      addTag(entry.category || "Tags", entry);
+    }
   }
 
   const properties: TagSection[] = Array.from(tagGroups.entries())
@@ -372,14 +451,16 @@ export function parseMangaContent(
   }
 
   const collections: ItemCollection[] = [];
-  const relationsRecord = loader.relationsData?.relations ?? {};
+  const relationsRecord = loader.relationsData?.relations;
   const relatedItems: Item[] = [];
-  for (const [relationType, list] of Object.entries(relationsRecord)) {
-    const label = formatRelationLabel(relationType);
-    for (const entry of list ?? []) {
-      const item = parseRelatedItem(entry, settings.titleLanguage, label);
-      if (safeMode && item.rating === ContentRating.MATURE) continue;
-      relatedItems.push(item);
+  if (relationsRecord && !Array.isArray(relationsRecord)) {
+    for (const [relationType, list] of Object.entries(relationsRecord)) {
+      const label = formatRelationLabel(relationType);
+      for (const entry of list ?? []) {
+        const item = parseRelatedItem(entry, settings.titleLanguage, label);
+        if (safeMode && item.rating === ContentRating.MATURE) continue;
+        relatedItems.push(item);
+      }
     }
   }
   if (relatedItems.length > 0) {
@@ -410,6 +491,8 @@ export function parseMangaContent(
     webUrl: `${BASE_URL}/manga/${manga.id}`,
   };
 
+  const links = buildExternalLinks(manga);
+
   if (bannerImage) content.bannerImage = bannerImage;
   if (manga.is_longstrip === true) content.readingMode = ReadingMode.VERTICAL;
   if (manga.description?.trim()) content.summary = manga.description.trim();
@@ -418,6 +501,7 @@ export function parseMangaContent(
   if (genres.length > 0) content.genres = genres;
   if (properties.length > 0) content.properties = properties;
   if (Object.keys(endpoints).length > 0) content.endpoints = endpoints;
+  if (links.length > 0) content.links = links;
   if (Object.keys(additionalDetails).length > 0) {
     content.additionalDetails = additionalDetails;
   }

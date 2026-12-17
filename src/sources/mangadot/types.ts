@@ -45,7 +45,14 @@ export interface SectionResponse {
 export interface MangaTag {
   name: string;
   category?: string | null;
+  weight?: string | null;
   is_adult?: boolean | null;
+}
+
+export interface MangaTagCategory {
+  category: string;
+  is_adult?: boolean | null;
+  tags: MangaTag[];
 }
 
 export interface MangaDetailRecord extends MangaSummary {
@@ -53,12 +60,17 @@ export interface MangaDetailRecord extends MangaSummary {
   alt_titles?: string[] | null;
   authors?: string | string[] | null;
   artists?: string | string[] | null;
-  tags?: MangaTag[] | null;
+  tags?: Array<MangaTagCategory | MangaTag> | null;
   anilist_id?: number | string | null;
   mal_id?: number | string | null;
   kitsu_id?: number | string | null;
   mangaupdates_id?: string | null;
+  mangabaka_id?: number | string | null;
   mangadex_id?: string | null;
+  anime_planet_id?: string | null;
+  shikimori_id?: number | string | null;
+  ann_id?: number | string | null;
+  source_url?: string | null;
 }
 
 export interface RelatedManga {
@@ -105,7 +117,7 @@ export interface MangaDetailLoaderData {
     latest_chapter_number?: number | null;
   };
   relationsData?: {
-    relations?: Record<string, RelatedManga[]>;
+    relations?: Record<string, RelatedManga[]> | RelatedManga[];
   };
   suggestions?: MangaSummary[];
   progressCompact?: ProgressCompact | null;
