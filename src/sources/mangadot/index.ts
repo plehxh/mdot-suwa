@@ -128,7 +128,6 @@ export default class MangaDotSource implements Delegate {
     headers: {
       Referer: `${BASE_URL}/`,
     },
-    rateLimit: { permits: 4, period: 1 },
     cloudflareResolutionURL: `${BASE_URL}/`,
   });
 
@@ -145,7 +144,6 @@ export default class MangaDotSource implements Delegate {
     return {
       imageReferer: `${BASE_URL}/`,
       endpoint: ["anilist", "mal", "kitsu", "mangaupdates", "mangadex"],
-      useClientForImageRequests: true,
       urlHosts: ["mangadot.net"],
     };
   }

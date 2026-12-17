@@ -298,7 +298,7 @@ describe("MangaDotSource", () => {
     const { validated } = createSource(true);
     const config = validated.getConfiguration!();
     expect(config.imageReferer).toBe("https://mangadot.net/");
-    expect(config.useClientForImageRequests).toBe(true);
+    expect(config.useClientForImageRequests).toBeUndefined();
     expect(config.endpoint).toContain("anilist");
     expect(config.urlHosts).toContain("mangadot.net");
 
