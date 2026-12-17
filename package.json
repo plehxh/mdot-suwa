@@ -1,0 +1,19 @@
+{
+  "name": "mdot-suwa",
+  "version": "1.0.0",
+  "private": true,
+  "suwatte": {
+    "listName": "MangaDot Source"
+  },
+  "scripts": {
+    "build": "suwatte build",
+    "serve": "suwatte serve",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@suwatte/toolchain": "^1.2.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0"
+  }
+}

@@ -1,0 +1,595 @@
+import fs from "node:fs";
+import path from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import emulate, {
+  CloudflareError,
+  EmulatorApplication,
+  HttpHeaders,
+  resetEmulatorStores,
+} from "@suwatte/toolchain/emulator";
+import { wrapDelegateWithValidation } from "@suwatte/toolchain/validate";
+import { ContentRating, ContentStatus, ContentType, ReadingMode } from "@suwatte/toolchain/types";
+import MangaDotSource from "../src/sources/mangadot/index.js";
+
+function makeResponse(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+) {
+  const textBody = typeof body === "string" ? body : JSON.stringify(body);
+  return {
+    status,
+    url: "https://mangadot.net/",
+    headers: new HttpHeaders(headers),
+    ok: status >= 200 && status < 300,
+    text: async () => textBody,
+    json: async () => (typeof body === "string" ? JSON.parse(body) : body),
+    bytes: async () => new TextEncoder().encode(textBody),
+    arrayBuffer: async () => new TextEncoder().encode(textBody).buffer,
+  };
+}
+
+const SAMPLE_SEARCH_RESPONSE = {
+  manga_list: [
+    {
+      id: 2688,
+      title: "On the Balcony Again Today",
+      title_romanized: "Kyou mo Veranda de",
+      title_native: "今日もベランダで",
+      photo: "/uploads/9e507660230cb591b9c0889e.webp",
+      genres: ["Romance", "Seinen", "Slice of Life"],
+      status: "Completed",
+      country_of_origin: "JP",
+      chapter_count: 101,
+      year: 2022,
+      content_rating: "safe",
+      is_adult: false,
+      is_longstrip: false,
+      avg_rating: 7.9,
+      rating_count: 22,
+      has_volumes: true,
+      has_scanlator_group: true,
+      is_blurworthy: false,
+      latest_chapter_number: 101,
+    },
+    {
+      id: 10789,
+      title: "Winter Field",
+      title_romanized: "Gyeoul Bat",
+      title_native: "겨울 밭",
+      photo: "/uploads/winter-field.webp",
+      genres: ["Adult", "Drama"],
+      status: "Ongoing",
+      country_of_origin: "KR",
+      chapter_count: 38,
+      year: 2024,
+      content_rating: "pornographic",
+      is_adult: true,
+      is_longstrip: true,
+      avg_rating: 8.1,
+      has_volumes: false,
+      is_blurworthy: true,
+      latest_chapter_number: 38,
+    },
+  ],
+  pagination: {
+    current_page: 1,
+    total_pages: 5,
+    total_results: 120,
+    per_page: 28,
+    next_cursor: "cursor-page-2",
+  },
+};
+
+const SAMPLE_CHAPTERS = [
+  {
+    id: 3578186,
+    chapter_number: 22,
+    volume_number: 2,
+    chapter_title: "Make Sure to Clean the Dead Leaves",
+    language: "en",
+    group_id: 6236,
+    group_name: "forty-four minute scans",
+    group_slug: "forty-four-minute-scans",
+    groups: [
+      { id: 6236, name: "forty-four minute scans", slug: "forty-four-minute-scans" },
+    ],
+    uploader_username: "plehh",
+    date_added: "2026-12-17 11:35:04.09141+00",
+    page_count: 17,
+    source: "user",
+  },
+  {
+    id: 3578177,
+    chapter_number: 23,
+    volume_number: 2,
+    chapter_title: "Chapter 23",
+    language: "en",
+    group_id: 6236,
+    group_name: "forty-four minute scans",
+    group_slug: "forty-four-minute-scans",
+    groups: [
+      { id: 6236, name: "forty-four minute scans", slug: "forty-four-minute-scans" },
+    ],
+    uploader_username: "plehh",
+    date_added: "2026-12-17 11:36:00+00",
+    page_count: 15,
+    source: "user",
+  },
+  {
+    id: 3579000,
+    chapter_number: 23,
+    volume_number: 2,
+    chapter_title: "Chapitre 23",
+    language: "fr",
+    group_id: 9999,
+    group_name: "French Team",
+    group_slug: "french-team",
+    groups: [{ id: 9999, name: "French Team", slug: "french-team" }],
+    date_added: "2026-12-17 12:00:00+00",
+    page_count: 15,
+    source: "user",
+  },
+];
+
+const SAMPLE_VOLUMES = [
+  {
+    id: 3578102,
+    volume_number: 7,
+    page_count: 217,
+    cover_url: "/uploads/cover_58fdf521f62822c6.jpg",
+    date_added: "2026-12-17 11:22:06.864477+00",
+    uploader_username: "plehh",
+    group_name: "Keiretsu",
+    groups: [
+      { id: 6236, name: "forty-four minute scans", slug: "forty-four-minute-scans" },
+      { id: 9214, name: "Keiretsu", slug: "keiretsu" },
+    ],
+    language: "en",
+  },
+  {
+    id: 3578108,
+    volume_number: 6,
+    page_count: 219,
+    cover_url: "/uploads/cover_fe89796c64b72ff3.jpg",
+    date_added: "2026-12-17 11:22:18.470809+00",
+    uploader_username: "plehh",
+    group_name: "Keiretsu",
+    groups: [{ id: 9214, name: "Keiretsu", slug: "keiretsu" }],
+    language: "en",
+  },
+];
+
+const SAMPLE_IMAGES = {
+  images: [
+    { url: "/chapters/manga_2688/user_80807_ch22_en_hash/001.webp", w: 1121, h: 1600 },
+    { url: "/chapters/manga_2688/user_80807_ch22_en_hash/002.webp", w: 1121, h: 1600 },
+  ],
+};
+
+// Minimal turbo-stream array matching /manga/47.data structure
+const SAMPLE_DETAIL_TURBO = [
+  { _1: 2 },
+  "pages/MangaDetailPage",
+  { _3: 4 },
+  "data",
+  { _5: 6, _7: 8, _9: 10 },
+  "mangaData",
+  { _11: 12, _13: 14, _15: 16 },
+  "relationsData",
+  { _17: 18 },
+  "suggestions",
+  [19],
+  "manga",
+  {
+    _20: 21,
+    _22: 23,
+    _24: 25,
+    _26: 27,
+    _28: 29,
+    _30: 31,
+    _32: 33,
+    _34: 35,
+    _36: 37,
+    _38: 39,
+    _40: 41,
+    _42: 43,
+    _44: 45,
+    _46: 47,
+    _48: 49,
+    _50: 51,
+    _52: 53,
+    _54: 55,
+    _56: 57,
+    _58: 59,
+    _60: 61,
+  },
+  "total_chapters",
+  250,
+  "total_volumes",
+  7,
+  "relations",
+  { _62: [63] },
+  { _20: 64, _22: 65, _28: 66, _34: 67, _36: 68 },
+  "id",
+  47,
+  "title",
+  "Overgeared",
+  "title_romanized",
+  "Temppal",
+  "title_native",
+  "템빨",
+  "photo",
+  "/uploads/overgeared.webp",
+  "description",
+  "Shin Youngwoo obtains a legendary class.",
+  "status",
+  "Ongoing",
+  "country_of_origin",
+  "KR",
+  "content_rating",
+  "safe",
+  "is_longstrip",
+  true,
+  "year",
+  2020,
+  "authors",
+  '["Park Saenal"]',
+  "artists",
+  '["REDICE Studio"]',
+  "genres",
+  [69, 70],
+  "tags",
+  [71],
+  "anilist_id",
+  117460,
+  "mal_id",
+  147727,
+  "avg_rating",
+  8.4,
+  "view_count",
+  28464,
+  "tracked_count",
+  1950,
+  "alt_titles",
+  [72],
+  "alternative",
+  { _20: 73, _22: 74, _28: 75, _36: 37 },
+  6666,
+  "Solo Leveling",
+  "/uploads/sl.webp",
+  "KR",
+  "safe",
+  "Action",
+  "Fantasy",
+  { _76: 77, _78: 79, _80: 81 },
+  "Overgeared (2020)",
+  60213,
+  "Temppal (Novel)",
+  "/uploads/temppal.png",
+  "name",
+  "Virtual Reality",
+  "category",
+  "Themes",
+  "is_adult",
+  false,
+];
+
+function createSource(safeMode = true) {
+  const raw = emulate<MangaDotSource>(MangaDotSource, {
+    globals: {
+      Application: new EmulatorApplication({ isSafeModeEnabled: safeMode }),
+    },
+  });
+  const validated = wrapDelegateWithValidation(raw, "MangaDot");
+  return { raw, validated };
+}
+
+describe("MangaDotSource", () => {
+  beforeEach(() => {
+    resetEmulatorStores();
+  });
+
+  it("exposes valid configuration and handles MangaDot URLs", async () => {
+    const { validated } = createSource(true);
+    const config = validated.getConfiguration!();
+    expect(config.imageReferer).toBe("https://mangadot.net/");
+    expect(config.useClientForImageRequests).toBe(true);
+    expect(config.endpoint).toContain("anilist");
+    expect(config.urlHosts).toContain("mangadot.net");
+
+    const dest = await validated.handleURL!("https://mangadot.net/manga/2688");
+    expect(dest).toEqual({ content: { props: "2688", title: null } });
+    expect(await validated.handleURL!("https://example.org/manga/1")).toBeNull();
+  });
+
+  it("validates home page, sections, custom feeds, and respects home settings", async () => {
+    const { raw, validated } = createSource(true);
+    const getSpy = vi.spyOn(raw.client, "get").mockResolvedValue(
+      makeResponse({ items: [SAMPLE_SEARCH_RESPONSE.manga_list[0]] }) as any,
+    );
+
+    await validated.onFormSubmitted!("settings", {
+      home_range: "monthly",
+      home_types: { include: ["manga", "manhwa"], exclude: [] },
+      title_language: "romanized",
+    });
+
+    const home = await validated.getHomePage!();
+    expect(home.feeds[0].content.page).toBe("home");
+
+    const page = await validated.getItemPage!("home", 1);
+    expect(page.sections).toHaveLength(4);
+    expect(page.sections[1].subtitle).toBe("This month");
+
+    const items = await validated.getPageSectionItems!("most_tracked", "home");
+    expect(items).toHaveLength(1);
+    expect(items[0].title).toBe("Kyou mo Veranda de");
+
+    const [, reqConfig] = getSpy.mock.calls[0];
+    expect(reqConfig?.params).toMatchObject({
+      id: "most_tracked",
+      adult: "0",
+      origin: "JP,KR",
+      range: "monthly",
+    });
+
+    const feeds = await validated.getCustomFeeds!();
+    expect(feeds.map((f) => f.id)).toEqual([
+      "has_volumes",
+      "completed",
+      "longstrip",
+      "oneshots",
+    ]);
+  });
+
+  it("maps search filters, Safe Mode, and cursor pagination accurately", async () => {
+    const { raw, validated } = createSource(true);
+    const getSpy = vi.spyOn(raw.client, "get").mockResolvedValue(
+      makeResponse(SAMPLE_SEARCH_RESPONSE) as any,
+    );
+
+    const sorts = await validated.getSortOptions!();
+    expect(sorts.options.length).toBe(6);
+
+    const filters = await validated.getSearchFilters!();
+    expect(filters.map((f) => f.id)).toContain("volumes");
+    expect(filters.map((f) => f.id)).toContain("tags");
+
+    const page1 = await validated.getSearchResults(
+      {
+        query: "balcony",
+        sort: { key: "rating", ascending: true },
+        filters: {
+          genres: { include: ["Romance"], exclude: ["Horror"] },
+          tags: { include: ["Full Color"], exclude: [] },
+          origin: { include: ["JP"], exclude: [] },
+          status: "Completed",
+          volumes: "with",
+          scanlator: "with",
+          min_rating: "7",
+          min_chapters: "10",
+          longstrip: true,
+          author: "Issei",
+        },
+      },
+      1,
+    );
+
+    // Adult entry is filtered out in Safe Mode
+    expect(page1.items).toHaveLength(1);
+    expect(page1.items[0].id).toBe("2688");
+    expect(page1.isLastPage).toBe(false);
+
+    expect(getSpy.mock.calls[0][1]?.params).toMatchObject({
+      search: "balcony",
+      sortBy: "rating",
+      sortOrder: "asc",
+      genres: "Romance,-Horror",
+      tags: "Full Color",
+      origin: "JP",
+      status: "Completed",
+      has_volumes: "1",
+      has_scanlator: "1",
+      min_rating: "7",
+      min_chapters: "10",
+      format: "longstrip",
+      author: "Issei",
+      hide_adult: "1",
+    });
+
+    // Page 2 should reuse next_cursor cached from page 1
+    await validated.getSearchResults(
+      {
+        query: "balcony",
+        sort: { key: "rating", ascending: true },
+        filters: {
+          genres: { include: ["Romance"], exclude: ["Horror"] },
+          tags: { include: ["Full Color"], exclude: [] },
+          origin: { include: ["JP"], exclude: [] },
+          status: "Completed",
+          volumes: "with",
+          scanlator: "with",
+          min_rating: "7",
+          min_chapters: "10",
+          longstrip: true,
+          author: "Issei",
+        },
+      },
+      2,
+    );
+    expect(getSpy.mock.calls[1][1]?.params?.cursor).toBe("cursor-page-2");
+  });
+
+  it("includes mature titles when Safe Mode is off", async () => {
+    const { raw, validated } = createSource(false);
+    const getSpy = vi.spyOn(raw.client, "get").mockResolvedValue(
+      makeResponse(SAMPLE_SEARCH_RESPONSE) as any,
+    );
+
+    const result = await validated.getSearchResults({}, 1);
+    expect(result.items).toHaveLength(2);
+    expect(result.items[1].rating).toBe(ContentRating.MATURE);
+    expect(getSpy.mock.calls[0][1]?.params?.hide_adult).toBeUndefined();
+  });
+
+  it("decodes MangaDetailPage turbo-stream and populates Content fields", async () => {
+    const { raw, validated } = createSource(true);
+    vi.spyOn(raw.client, "get").mockResolvedValue(
+      makeResponse(SAMPLE_DETAIL_TURBO) as any,
+    );
+
+    const content = await validated.getContent("47");
+    expect(content.title).toBe("Overgeared");
+    expect(content.status).toBe(ContentStatus.ONGOING);
+    expect(content.contentType).toBe(ContentType.MANHWA);
+    expect(content.readingMode).toBe(ReadingMode.VERTICAL);
+    expect(content.endpoints).toEqual({ anilist: "117460", mal: "147727" });
+    expect(content.credits).toHaveLength(2);
+    expect(content.genres?.map((g) => g.title)).toEqual(["Action", "Fantasy"]);
+    expect(content.properties?.[0].title).toBe("Themes");
+    expect(content.collections?.map((c) => c.id)).toEqual([
+      "related",
+      "suggestions",
+    ]);
+  });
+
+  it("supports all three release modes, volume fallback, language filter, and page count toggle", async () => {
+    const { raw, validated } = createSource(true);
+    vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
+      if (url.includes("/volumes")) return makeResponse(SAMPLE_VOLUMES) as any;
+      if (url.includes("/chapters/list")) return makeResponse(SAMPLE_CHAPTERS) as any;
+      if (url.includes("/images")) return makeResponse(SAMPLE_IMAGES) as any;
+      return makeResponse({}) as any;
+    });
+
+    // Default: both chapters and volumes, English only, page count shown
+    const both = await validated.getChapters!("2688");
+    expect(both.map((c) => c.id)).toEqual([
+      "vol:3578102",
+      "vol:3578108",
+      "ch:3578177",
+      "ch:3578186",
+    ]);
+    expect(both[0].isSpecial).toBe(true);
+    expect(both[0].number).toBe(-1);
+    expect(both[0].volume).toBe(7);
+    expect(both[0].title).toBe("Volume 7 · 217p");
+    expect(both[2].number).toBe(23);
+    expect(both[2].title).toBe("15p"); // redundant "Chapter 23" stripped
+    expect(both[3].title).toBe("Make Sure to Clean the Dead Leaves · 17p");
+
+    // Volumes only mode
+    await validated.onFormSubmitted!("settings", {
+      release_mode: "volumes",
+      show_page_count: false,
+    });
+    const volsOnly = await validated.getChapters!("2688");
+    expect(volsOnly.map((c) => c.id)).toEqual(["vol:3578102", "vol:3578108"]);
+    expect(volsOnly[0].number).toBe(7);
+    expect(volsOnly[0].isSpecial).toBeUndefined();
+    expect(volsOnly[0].title).toBe("Volume 7");
+
+    // Chapters only mode with all languages (empty array)
+    await validated.onFormSubmitted!("settings", {
+      release_mode: "chapters",
+      chapter_languages: { include: [], exclude: [] },
+    });
+    const chAllLangs = await validated.getChapters!("2688");
+    expect(chAllLangs).toHaveLength(3);
+
+    // Chapter pages work for both vol: and ch: IDs
+    const pages = await validated.getChapterPages!("2688", "vol:3578102");
+    expect(pages).toHaveLength(2);
+    expect(pages[0].url).toBe(
+      "https://mangadot.net/chapters/manga_2688/user_80807_ch22_en_hash/001.webp",
+    );
+  });
+
+  it("falls back to chapters when Volumes Only has no volumes and fallback is enabled", async () => {
+    const { raw, validated } = createSource(true);
+    vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
+      if (url.includes("/volumes")) return makeResponse([]) as any;
+      if (url.includes("/chapters/list")) return makeResponse(SAMPLE_CHAPTERS) as any;
+      return makeResponse({}) as any;
+    });
+
+    await validated.onFormSubmitted!("settings", {
+      release_mode: "volumes",
+      volume_fallback: true,
+    });
+    const withFallback = await validated.getChapters!("99");
+    expect(withFallback.map((c) => c.id)).toEqual(["ch:3578177", "ch:3578186"]);
+
+    await validated.onFormSubmitted!("settings", {
+      release_mode: "volumes",
+      volume_fallback: false,
+    });
+    const withoutFallback = await raw.getChapters("99");
+    expect(withoutFallback).toEqual([]);
+  });
+
+  it("validates the full settings form and throws CloudflareError on challenge responses", async () => {
+    const { raw, validated } = createSource(true);
+    const form = await validated.getSettingsPage!();
+    expect(form?.sections).toHaveLength(3);
+
+    vi.spyOn(raw.client, "get").mockResolvedValue(
+      makeResponse("<html><title>Just a moment...</title></html>", 403, {
+        "cf-mitigated": "challenge",
+      }) as any,
+    );
+
+    await expect(validated.getSearchResults({}, 1)).rejects.toBeInstanceOf(
+      CloudflareError,
+    );
+  });
+
+  it("parses real captured HAR payloads when local test HAR is present", async () => {
+    const harPath = path.resolve(process.cwd(), "test/mangadot.net.har");
+    if (!fs.existsSync(harPath)) return;
+
+    const har = JSON.parse(fs.readFileSync(harPath, "utf8"));
+    const entries = har.log.entries as Array<{
+      request: { url: string };
+      response: { status: number; content?: { text?: string } };
+    }>;
+
+    const findBody = (substr: string) => {
+      const hit = entries.find(
+        (e) => e.request.url.includes(substr) && e.response.status === 200 && e.response.content?.text,
+      );
+      return hit?.response.content?.text;
+    };
+
+    const detail2688 = findBody("/manga/2688.data");
+    const vols2688 = findBody("/api/manga/2688/volumes");
+    const ch2688 = findBody("/api/manga/2688/chapters/list");
+    const volImgs = findBody("/api/uploads/3578107/images");
+    const searchBody = findBody("/api/search?content_rating=-pornographic&origin=JP&sortBy=latest&sortOrder=desc&has_volumes=1");
+
+    const { raw, validated } = createSource(true);
+    vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
+      if (url.includes("/manga/2688.data")) return makeResponse(detail2688) as any;
+      if (url.includes("/api/manga/2688/volumes")) return makeResponse(vols2688) as any;
+      if (url.includes("/api/manga/2688/chapters/list")) return makeResponse(ch2688) as any;
+      if (url.includes("/api/uploads/3578107/images")) return makeResponse(volImgs) as any;
+      if (url.includes("/api/search")) return makeResponse(searchBody) as any;
+      return makeResponse({}) as any;
+    });
+
+    const content = await validated.getContent("2688");
+    expect(content.title).toBe("On the Balcony Again Today");
+    expect(content.endpoints?.anilist).toBe("154705");
+
+    const chapters = await validated.getChapters!("2688");
+    expect(chapters.some((c) => c.id.startsWith("vol:"))).toBe(true);
+    expect(chapters.some((c) => c.id.startsWith("ch:"))).toBe(true);
+
+    const pages = await validated.getChapterPages!("2688", "vol:3578107");
+    expect(pages.length).toBe(199);
+
+    const search = await validated.getSearchResults({ filters: { volumes: "with" } }, 1);
+    expect(search.items.length).toBeGreaterThan(0);
+  });
+});
