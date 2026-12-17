@@ -1,17 +1,24 @@
 import {
   UIPicker,
   UISelect,
+  UITextField,
   UIToggle,
   type IncludeExclude,
   type PopulatedForm,
   type UIForm,
 } from "@suwatte/toolchain/types";
-import { HOME_TYPE_OPTIONS, LANGUAGE_OPTIONS } from "./constants.js";
+import {
+  GENRE_NAMES,
+  HOME_TYPE_OPTIONS,
+  LANGUAGE_OPTIONS,
+  POPULAR_TAGS,
+} from "./constants.js";
 
 export type ReleaseMode = "both" | "chapters" | "volumes";
 export type TitleLanguage = "en" | "romanized" | "native";
 export type HomeRange = "daily" | "weekly" | "monthly";
 export type DefaultVolumesFilter = "any" | "with" | "without";
+export type AdultMode = "follow" | "all" | "safe";
 
 export interface SourceSettings {
   releaseMode: ReleaseMode;
@@ -19,6 +26,10 @@ export interface SourceSettings {
   chapterLanguages: string[];
   showPageCount: boolean;
   titleLanguage: TitleLanguage;
+  adultMode: AdultMode;
+  hiddenGenres: string[];
+  hiddenTags: string[];
+  customHiddenTags: string;
   homeRange: HomeRange;
   homeTypes: string[];
   defaultVolumesFilter: DefaultVolumesFilter;
@@ -30,6 +41,10 @@ export const SETTING_KEYS = {
   chapterLanguages: "chapter_languages",
   showPageCount: "show_page_count",
   titleLanguage: "title_language",
+  adultMode: "adult_mode",
+  hiddenGenres: "hidden_genres",
+  hiddenTags: "hidden_tags",
+  customHiddenTags: "custom_hidden_tags",
   homeRange: "home_range",
   homeTypes: "home_types",
   defaultVolumesFilter: "default_volumes_filter",
@@ -43,10 +58,21 @@ export const DEFAULT_SETTINGS: SourceSettings = {
   chapterLanguages: ["en"],
   showPageCount: true,
   titleLanguage: "en",
+  adultMode: "follow",
+  hiddenGenres: [],
+  hiddenTags: [],
+  customHiddenTags: "",
   homeRange: "weekly",
   homeTypes: ALL_HOME_TYPES,
   defaultVolumesFilter: "any",
 };
+
+const MULTI_SELECT_KEYS = new Set<string>([
+  SETTING_KEYS.chapterLanguages,
+  SETTING_KEYS.homeTypes,
+  SETTING_KEYS.hiddenGenres,
+  SETTING_KEYS.hiddenTags,
+]);
 
 function isIncludeExclude(value: unknown): value is IncludeExclude {
   return (
@@ -68,6 +94,22 @@ function asStringArray(value: unknown, fallback: string[]): string[] {
   return fallback;
 }
 
+export function parseCommaList(input: string): string[] {
+  return input
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+export function getAllHiddenTags(settings: SourceSettings): string[] {
+  const combined = new Set<string>(settings.hiddenTags);
+  for (const raw of parseCommaList(settings.customHiddenTags)) {
+    const cleaned = raw.startsWith("-") ? raw.slice(1).trim() : raw;
+    if (cleaned) combined.add(cleaned);
+  }
+  return Array.from(combined);
+}
+
 export async function readSettings(): Promise<SourceSettings> {
   if (typeof ObjectStore === "undefined") {
     return { ...DEFAULT_SETTINGS };
@@ -79,6 +121,10 @@ export async function readSettings(): Promise<SourceSettings> {
     chapterLanguages,
     showPageCount,
     titleLanguage,
+    adultMode,
+    hiddenGenres,
+    hiddenTags,
+    customHiddenTags,
     homeRange,
     homeTypes,
     defaultVolumesFilter,
@@ -88,6 +134,10 @@ export async function readSettings(): Promise<SourceSettings> {
     ObjectStore.get(SETTING_KEYS.chapterLanguages).catch(() => null),
     ObjectStore.boolean(SETTING_KEYS.showPageCount).catch(() => null),
     ObjectStore.string(SETTING_KEYS.titleLanguage).catch(() => null),
+    ObjectStore.string(SETTING_KEYS.adultMode).catch(() => null),
+    ObjectStore.get(SETTING_KEYS.hiddenGenres).catch(() => null),
+    ObjectStore.get(SETTING_KEYS.hiddenTags).catch(() => null),
+    ObjectStore.string(SETTING_KEYS.customHiddenTags).catch(() => null),
     ObjectStore.string(SETTING_KEYS.homeRange).catch(() => null),
     ObjectStore.get(SETTING_KEYS.homeTypes).catch(() => null),
     ObjectStore.string(SETTING_KEYS.defaultVolumesFilter).catch(() => null),
@@ -114,6 +164,19 @@ export async function readSettings(): Promise<SourceSettings> {
       titleLanguage === "en"
         ? titleLanguage
         : DEFAULT_SETTINGS.titleLanguage,
+    adultMode:
+      adultMode === "all" || adultMode === "safe" || adultMode === "follow"
+        ? adultMode
+        : DEFAULT_SETTINGS.adultMode,
+    hiddenGenres:
+      hiddenGenres === null
+        ? DEFAULT_SETTINGS.hiddenGenres
+        : asStringArray(hiddenGenres, []),
+    hiddenTags:
+      hiddenTags === null
+        ? DEFAULT_SETTINGS.hiddenTags
+        : asStringArray(hiddenTags, []),
+    customHiddenTags: customHiddenTags ?? DEFAULT_SETTINGS.customHiddenTags,
     homeRange:
       homeRange === "daily" ||
       homeRange === "weekly" ||
@@ -136,15 +199,11 @@ export async function saveSettings(data: PopulatedForm): Promise<void> {
     return;
   }
 
-  const entries = Object.entries(data);
   await Promise.all(
-    entries.map(async ([key, value]) => {
+    Object.entries(data).map(async ([key, value]) => {
       if (value === undefined || value === null) return;
 
-      if (
-        key === SETTING_KEYS.chapterLanguages ||
-        key === SETTING_KEYS.homeTypes
-      ) {
+      if (MULTI_SELECT_KEYS.has(key)) {
         const list = asStringArray(value, []);
         await ObjectStore.set(key, list);
         return;
@@ -156,6 +215,12 @@ export async function saveSettings(data: PopulatedForm): Promise<void> {
 }
 
 export function buildSettingsForm(current: SourceSettings): UIForm {
+  const genreOptions = GENRE_NAMES.map((name) => ({ id: name, title: name }));
+  const tagOptions = POPULAR_TAGS.map((tag) => ({
+    id: tag.name,
+    title: tag.name,
+  }));
+
   return {
     sections: [
       {
@@ -202,6 +267,62 @@ export function buildSettingsForm(current: SourceSettings): UIForm {
             subtitle: "Append page counts to chapter and volume titles.",
             currentValue: current.showPageCount,
             defaultValue: DEFAULT_SETTINGS.showPageCount,
+          }),
+        ],
+      },
+      {
+        header: "Content Filtering",
+        footer:
+          "Adult Mode shows all content (SFW and 18+ together). Hidden genres and tags apply across Home, Feeds, and Search unless explicitly searched.",
+        views: [
+          UIPicker({
+            id: SETTING_KEYS.adultMode,
+            title: "Adult Mode",
+            subtitle:
+              "Choose whether 18+ titles are included alongside regular series.",
+            currentValue: current.adultMode,
+            defaultValue: DEFAULT_SETTINGS.adultMode,
+            options: [
+              { id: "follow", title: "Follow Safe Mode" },
+              { id: "all", title: "All Content (18+)" },
+              { id: "safe", title: "Safe Only" },
+            ],
+          }),
+          UISelect({
+            id: SETTING_KEYS.hiddenGenres,
+            title: "Hidden Genres",
+            currentValue: {
+              include: current.hiddenGenres,
+              exclude: [],
+            },
+            defaultValue: {
+              include: [],
+              exclude: [],
+            },
+            options: genreOptions,
+            exclude: false,
+          }),
+          UISelect({
+            id: SETTING_KEYS.hiddenTags,
+            title: "Hidden Tags",
+            currentValue: {
+              include: current.hiddenTags,
+              exclude: [],
+            },
+            defaultValue: {
+              include: [],
+              exclude: [],
+            },
+            options: tagOptions,
+            exclude: false,
+          }),
+          UITextField({
+            id: SETTING_KEYS.customHiddenTags,
+            title: "Custom Hidden Tags",
+            subtitle: "Comma-separated tag names to hide from MangaDot.",
+            placeholder: "e.g. Netorare, Gore",
+            currentValue: current.customHiddenTags,
+            defaultValue: DEFAULT_SETTINGS.customHiddenTags,
           }),
         ],
       },

@@ -532,7 +532,7 @@ describe("MangaDotSource", () => {
   it("validates the full settings form and throws CloudflareError on challenge responses", async () => {
     const { raw, validated } = createSource(true);
     const form = await validated.getSettingsPage!();
-    expect(form?.sections).toHaveLength(3);
+    expect(form?.sections).toHaveLength(4);
 
     vi.spyOn(raw.client, "get").mockResolvedValue(
       makeResponse("<html><title>Just a moment...</title></html>", 403, {
@@ -543,6 +543,84 @@ describe("MangaDotSource", () => {
     await expect(validated.getSearchResults({}, 1)).rejects.toBeInstanceOf(
       CloudflareError,
     );
+  });
+
+  it("supports Adult Mode (All Content showing SFW + 18+ together) and Safe Only overrides", async () => {
+    // Even with Suwatte Safe Mode enabled, Adult Mode = all shows both SFW & 18+
+    const { raw, validated } = createSource(true);
+    const getSpy = vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
+      if (url.includes("/api/manga/section")) {
+        return makeResponse({ items: SAMPLE_SEARCH_RESPONSE.manga_list }) as any;
+      }
+      return makeResponse(SAMPLE_SEARCH_RESPONSE) as any;
+    });
+
+    await validated.onFormSubmitted!("settings", { adult_mode: "all" });
+
+    const homeItems = await validated.getPageSectionItems!("latest_updates", "home");
+    expect(homeItems).toHaveLength(2);
+    expect(getSpy.mock.calls[0][1]?.params).toMatchObject({
+      id: "latest_updates",
+      adult: "both",
+    });
+
+    const searchRes = await validated.getSearchResults({}, 1);
+    expect(searchRes.items).toHaveLength(2);
+    expect(getSpy.mock.calls[1][1]?.params?.hide_adult).toBeUndefined();
+
+    const filters = await validated.getSearchFilters!();
+    const genreFilter = filters.find((f) => f.id === "genres");
+    expect(genreFilter?.kind).toHaveProperty("select");
+
+    // Safe Only override hides adult even when Suwatte Safe Mode is off
+    const safeOverride = createSource(false);
+    const safeSpy = vi.spyOn(safeOverride.raw.client, "get").mockResolvedValue(
+      makeResponse(SAMPLE_SEARCH_RESPONSE) as any,
+    );
+    await safeOverride.validated.onFormSubmitted!("settings", {
+      adult_mode: "safe",
+    });
+    const safeRes = await safeOverride.validated.getSearchResults({}, 1);
+    expect(safeRes.items).toHaveLength(1);
+    expect(safeSpy.mock.calls[0][1]?.params?.hide_adult).toBe("1");
+  });
+
+  it("applies global hidden genres/tags across Home and Search and supports custom search tags", async () => {
+    const { raw, validated } = createSource(false);
+    const getSpy = vi.spyOn(raw.client, "get").mockResolvedValue(
+      makeResponse(SAMPLE_SEARCH_RESPONSE) as any,
+    );
+
+    await validated.onFormSubmitted!("settings", {
+      adult_mode: "all",
+      hidden_genres: { include: ["Horror", "Romance"], exclude: [] },
+      hidden_tags: { include: ["Gore"], exclude: [] },
+      custom_hidden_tags: "Netorare, -Nudity",
+    });
+
+    // Home section routes through /api/search with excluded genres/tags
+    await validated.getPageSectionItems!("most_tracked", "home");
+    expect(getSpy.mock.calls[0][0]).toBe("/api/search");
+    expect(getSpy.mock.calls[0][1]?.params).toMatchObject({
+      sortBy: "tracked",
+      genres: "-Horror,-Romance",
+      tags: "-Gore,-Netorare,-Nudity",
+    });
+
+    // Explicitly including Romance in Search overrides the global hide for Romance
+    await validated.getSearchResults(
+      {
+        filters: {
+          genres: { include: ["Romance"], exclude: [] },
+          custom_tags: "Isekai, -Betrayal",
+        },
+      },
+      1,
+    );
+    expect(getSpy.mock.calls[1][1]?.params).toMatchObject({
+      genres: "Romance,-Horror",
+      tags: "Isekai,-Betrayal,-Gore,-Netorare,-Nudity",
+    });
   });
 
   it("parses real captured HAR payloads when local test HAR is present", async () => {

@@ -59,6 +59,8 @@ import {
 } from "./parsers.js";
 import {
   buildSettingsForm,
+  getAllHiddenTags,
+  parseCommaList,
   readSettings,
   saveSettings,
   type SourceSettings,
@@ -84,7 +86,7 @@ export default class MangaDotSource implements Delegate {
   static info: SourceInfo = {
     id: "all.mangadot.net",
     name: "MangaDot",
-    version: 1.0,
+    version: 1.01,
     website: BASE_URL,
     thumbnail: "mangadot.png",
     rating: ContentRating.SUGGESTIVE,
@@ -122,6 +124,12 @@ export default class MangaDotSource implements Delegate {
     } catch {
       return true;
     }
+  }
+
+  private async shouldHideAdult(settings: SourceSettings): Promise<boolean> {
+    if (settings.adultMode === "all") return false;
+    if (settings.adultMode === "safe") return true;
+    return this.isSafeModeEnabled();
   }
 
   private async assertOk(response: HttpResponse): Promise<void> {
@@ -173,6 +181,52 @@ export default class MangaDotSource implements Delegate {
     }
     const origins = homeTypes.flatMap((type) => HOME_TYPE_ORIGINS[type] ?? []);
     return origins.length > 0 ? origins.join(",") : undefined;
+  }
+
+  private mergeIncludeExclude(
+    value: unknown,
+    globalExcludes: string[],
+    extraText?: string,
+  ): string | undefined {
+    const includes = new Set<string>();
+    const excludes = new Set<string>();
+
+    if (value && typeof value === "object") {
+      const { include = [], exclude = [] } = value as IncludeExcludeValue;
+      for (const item of include) {
+        if (item.trim()) includes.add(item.trim());
+      }
+      for (const item of exclude) {
+        if (item.trim()) excludes.add(item.trim());
+      }
+    }
+
+    if (extraText) {
+      for (const token of parseCommaList(extraText)) {
+        if (token.startsWith("-")) {
+          const name = token.slice(1).trim();
+          if (name) excludes.add(name);
+        } else {
+          includes.add(token);
+        }
+      }
+    }
+
+    // Apply global hidden terms unless explicitly included by the current query.
+    const includedLower = new Set(
+      Array.from(includes).map((item) => item.toLowerCase()),
+    );
+    for (const hidden of globalExcludes) {
+      if (!includedLower.has(hidden.toLowerCase())) {
+        excludes.add(hidden);
+      }
+    }
+
+    const terms = [
+      ...Array.from(includes),
+      ...Array.from(excludes).map((item) => `-${item}`),
+    ];
+    return terms.length > 0 ? terms.join(",") : undefined;
   }
 
   async getHomePage(): Promise<HomePage> {
@@ -242,14 +296,49 @@ export default class MangaDotSource implements Delegate {
     sectionKey: string,
     _pageKey: string,
   ): Promise<Item[]> {
-    const [settings, safeMode] = await Promise.all([
-      readSettings(),
-      this.isSafeModeEnabled(),
-    ]);
+    const settings = await readSettings();
+    const hideAdult = await this.shouldHideAdult(settings);
+    const hiddenTags = getAllHiddenTags(settings);
+    const hasGlobalTermFilters =
+      settings.hiddenGenres.length > 0 || hiddenTags.length > 0;
+
+    // When global hidden genres/tags are set, query /api/search so MangaDot
+    // excludes them server-side on Home sections too.
+    if (hasGlobalTermFilters) {
+      const sortBy =
+        sectionKey === "most_tracked"
+          ? "tracked"
+          : sectionKey === "top_rated"
+            ? "rating"
+            : "latest";
+
+      const params: Record<string, Primitive> = {
+        sortBy,
+        sortOrder: "desc",
+        lang: "all",
+        limit: SECTION_LIMIT,
+      };
+
+      const origin = this.buildOriginParam(settings.homeTypes);
+      if (origin) params.origin = origin;
+
+      const genres = this.mergeIncludeExclude(undefined, settings.hiddenGenres);
+      if (genres) params.genres = genres;
+
+      const tags = this.mergeIncludeExclude(undefined, hiddenTags);
+      if (tags) params.tags = tags;
+
+      if (hideAdult) params.hide_adult = "1";
+
+      const data = await this.fetchJson<SearchResponse>("/api/search", params);
+      return (data.manga_list ?? [])
+        .map((entry) => parseMangaItem(entry, settings.titleLanguage))
+        .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
+    }
 
     const params: Record<string, Primitive> = {
       id: sectionKey,
-      adult: safeMode ? "0" : "both",
+      adult: hideAdult ? "0" : "both",
       limit: SECTION_LIMIT,
     };
 
@@ -271,7 +360,7 @@ export default class MangaDotSource implements Delegate {
 
     return (data.items ?? [])
       .map((entry) => parseMangaItem(entry, settings.titleLanguage))
-      .filter((item) => !safeMode || item.rating !== ContentRating.MATURE);
+      .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
   }
 
   async getCustomFeeds(): Promise<SourceFeed[]> {
@@ -344,17 +433,18 @@ export default class MangaDotSource implements Delegate {
   }
 
   async getSearchFilters(): Promise<SearchFilter[]> {
-    const safeMode = await this.isSafeModeEnabled();
+    const settings = await readSettings();
+    const hideAdult = await this.shouldHideAdult(settings);
 
     const genreOptions = GENRE_NAMES.filter(
-      (name) => !safeMode || !ADULT_GENRES.has(name),
+      (name) => !hideAdult || !ADULT_GENRES.has(name),
     ).map((name) => ({ id: name, title: name }));
 
     const tagOptions = POPULAR_TAGS.filter(
-      (tag) => !safeMode || !tag.adult,
+      (tag) => !hideAdult || !tag.adult,
     ).map((tag) => ({ id: tag.name, title: tag.name }));
 
-    const ratingOptions = safeMode
+    const ratingOptions = hideAdult
       ? CONTENT_RATING_OPTIONS.filter(
           (option) => option.id === "safe" || option.id === "suggestive",
         )
@@ -363,6 +453,12 @@ export default class MangaDotSource implements Delegate {
     return [
       SearchFilter("genres", "Genres", SelectFilter(genreOptions, true)),
       SearchFilter("tags", "Popular Tags", SelectFilter(tagOptions, true)),
+      SearchFilter(
+        "custom_tags",
+        "Custom Tags",
+        TextFilter(),
+        "Comma-separated tags; prefix with - to exclude",
+      ),
       SearchFilter("origin", "Type", SelectFilter(ORIGIN_OPTIONS, false)),
       SearchFilter("status", "Status", PickerFilter(STATUS_OPTIONS)),
       SearchFilter(
@@ -393,20 +489,10 @@ export default class MangaDotSource implements Delegate {
     ];
   }
 
-  private combineIncludeExclude(value: unknown): string | undefined {
-    if (!value || typeof value !== "object") return undefined;
-    const { include = [], exclude = [] } = value as IncludeExcludeValue;
-    const terms = [
-      ...include.filter(Boolean),
-      ...exclude.filter(Boolean).map((item) => `-${item}`),
-    ];
-    return terms.length > 0 ? terms.join(",") : undefined;
-  }
-
   private buildSearchParams(
     request: SearchRequest,
     settings: SourceSettings,
-    safeMode: boolean,
+    hideAdult: boolean,
   ): Record<string, Primitive> {
     const params: Record<string, Primitive> = {
       sortBy: request.sort?.key || "latest",
@@ -421,13 +507,22 @@ export default class MangaDotSource implements Delegate {
 
     const filters = (request.filters ?? {}) as Record<string, unknown>;
 
-    const genres = this.combineIncludeExclude(filters.genres);
+    const genres = this.mergeIncludeExclude(
+      filters.genres,
+      settings.hiddenGenres,
+    );
     if (genres) params.genres = genres;
 
-    const tags = this.combineIncludeExclude(filters.tags);
+    const customTagsText =
+      typeof filters.custom_tags === "string" ? filters.custom_tags : undefined;
+    const tags = this.mergeIncludeExclude(
+      filters.tags,
+      getAllHiddenTags(settings),
+      customTagsText,
+    );
     if (tags) params.tags = tags;
 
-    const contentRating = this.combineIncludeExclude(filters.content_rating);
+    const contentRating = this.mergeIncludeExclude(filters.content_rating, []);
     if (contentRating) params.content_rating = contentRating;
 
     if (typeof filters.status === "string" && filters.status) {
@@ -484,7 +579,7 @@ export default class MangaDotSource implements Delegate {
       params.artist = filters.artist.trim();
     }
 
-    if (safeMode) {
+    if (hideAdult) {
       params.hide_adult = "1";
     }
 
@@ -495,12 +590,10 @@ export default class MangaDotSource implements Delegate {
     request: SearchRequest,
     page: number,
   ): Promise<PagedItemList> {
-    const [settings, safeMode] = await Promise.all([
-      readSettings(),
-      this.isSafeModeEnabled(),
-    ]);
+    const settings = await readSettings();
+    const hideAdult = await this.shouldHideAdult(settings);
 
-    const params = this.buildSearchParams(request, settings, safeMode);
+    const params = this.buildSearchParams(request, settings, hideAdult);
     const fingerprint = JSON.stringify(params);
 
     if (page > 1) {
@@ -520,7 +613,7 @@ export default class MangaDotSource implements Delegate {
 
     const items = (data.manga_list ?? [])
       .map((entry) => parseMangaItem(entry, settings.titleLanguage))
-      .filter((item) => !safeMode || item.rating !== ContentRating.MATURE);
+      .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
 
     const totalPages = data.pagination?.total_pages ?? page;
     const isLastPage =
@@ -534,9 +627,9 @@ export default class MangaDotSource implements Delegate {
   }
 
   async getContent(contentId: string): Promise<Content> {
-    const [settings, safeMode, raw] = await Promise.all([
-      readSettings(),
-      this.isSafeModeEnabled(),
+    const settings = await readSettings();
+    const [hideAdult, raw] = await Promise.all([
+      this.shouldHideAdult(settings),
       this.fetchJson<unknown>(`/manga/${contentId}.data`, {
         _routes: "pages/MangaDetailPage",
       }),
@@ -551,7 +644,7 @@ export default class MangaDotSource implements Delegate {
       throw new Error(`Unable to read MangaDot details for series ${contentId}.`);
     }
 
-    return parseMangaContent(loaderData, settings, safeMode);
+    return parseMangaContent(loaderData, settings, hideAdult);
   }
 
   private async fetchChapters(
