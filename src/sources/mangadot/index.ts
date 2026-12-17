@@ -85,7 +85,7 @@ import {
   saveSettings,
   type SourceSettings,
 } from "./settings.js";
-import { decodeTurboStream } from "./turbo.js";
+import { decodeTurboStreamText } from "./turbo.js";
 import type {
   AuthSessionResponse,
   ChapterRow,
@@ -202,6 +202,15 @@ export default class MangaDotSource implements Delegate {
     return (await response.json()) as T;
   }
 
+  private async fetchTurboRoute<T>(
+    path: string,
+    params?: Record<string, Primitive>,
+  ): Promise<T> {
+    const response = await this.client.get(path, params ? { params } : undefined);
+    await this.assertOk(response);
+    return decodeTurboStreamText<T>(await response.text());
+  }
+
   private async getSessionUser(forceRefresh = false): Promise<SessionUser | null> {
     const now = Date.now();
     if (
@@ -270,13 +279,12 @@ export default class MangaDotSource implements Delegate {
     statusMap: Map<string, TrackStatus>,
   ): Promise<ItemPageResponse["sections"]> {
     try {
-      const raw = await this.fetchJson<unknown>("/_root.data", {
+      const decoded = await this.fetchTurboRoute<{
+        "pages/HomePage"?: { data?: HomePageLoaderData };
+      }>("/_root.data", {
         adult: hideAdult ? "0" : "both",
         _routes: "pages/HomePage",
       });
-      const decoded = decodeTurboStream<{
-        "pages/HomePage"?: { data?: HomePageLoaderData };
-      }>(raw);
 
       const accountRows = extractAccountHomeRows(
         decoded["pages/HomePage"]?.data,
@@ -1070,13 +1078,11 @@ export default class MangaDotSource implements Delegate {
   private async fetchMangaLoaderData(
     contentId: string,
   ): Promise<MangaDetailLoaderData> {
-    const raw = await this.fetchJson<unknown>(`/manga/${contentId}.data`, {
+    const decoded = await this.fetchTurboRoute<{
+      "pages/MangaDetailPage"?: { data?: MangaDetailLoaderData };
+    }>(`/manga/${contentId}.data`, {
       _routes: "pages/MangaDetailPage",
     });
-
-    const decoded = decodeTurboStream<{
-      "pages/MangaDetailPage"?: { data?: MangaDetailLoaderData };
-    }>(raw);
 
     const loaderData = decoded["pages/MangaDetailPage"]?.data;
     if (!loaderData) {

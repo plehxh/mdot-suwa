@@ -11,6 +11,7 @@ import { wrapDelegateWithValidation } from "@suwatte/toolchain/validate";
 import { ContentRating, ContentStatus, ContentType, ReadingMode, TrackStatus } from "@suwatte/toolchain/types";
 import { parseCompletedChapters } from "../src/sources/mangadot/account.js";
 import MangaDotSource from "../src/sources/mangadot/index.js";
+import { decodeTurboStreamText } from "../src/sources/mangadot/turbo.js";
 
 function makeResponse(
   body: unknown,
@@ -821,6 +822,27 @@ describe("MangaDotSource", () => {
       genres: "Romance,-Horror",
       tags: "Isekai,-Betrayal,-Gore,-Netorare,-Nudity",
     });
+  });
+
+  it("decodes multi-line turbo-stream responses with deferred P slots and Z pointers", () => {
+    const raw = [
+      JSON.stringify([
+        { _1: 2, _3: 4 },
+        "resolved",
+        ["P", 1],
+        "pointer",
+        ["Z", 5],
+        "direct-value",
+      ]),
+      `P1:${JSON.stringify([{ _7: 8 }, "title", "Deferred Manga"])}`,
+    ].join("\n");
+
+    const decoded = decodeTurboStreamText<{
+      resolved: { title: string };
+      pointer: string;
+    }>(raw);
+    expect(decoded.resolved).toEqual({ title: "Deferred Manga" });
+    expect(decoded.pointer).toBe("direct-value");
   });
 
   it("parses real captured HAR payloads when local test HAR is present", async () => {
