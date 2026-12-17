@@ -73,6 +73,30 @@ export interface RelatedManga {
   is_blurworthy?: boolean | null;
 }
 
+export interface ProgressCompact {
+  v?: number;
+  count?: number;
+  chapter?: {
+    done?: string | null;
+    open?: Array<[number, number, number]>;
+  };
+  last_read?: {
+    chapter_id?: number;
+    chapter_number?: number;
+    current_page?: number;
+    total_pages?: number;
+    is_completed?: boolean;
+  } | null;
+}
+
+export interface ListEntry {
+  id?: number;
+  manga_id?: number;
+  status?: string | null;
+  progress?: number | null;
+  updated_at?: string | null;
+}
+
 export interface MangaDetailLoaderData {
   mangaData?: {
     manga?: MangaDetailRecord;
@@ -84,6 +108,70 @@ export interface MangaDetailLoaderData {
     relations?: Record<string, RelatedManga[]>;
   };
   suggestions?: MangaSummary[];
+  progressCompact?: ProgressCompact | null;
+  listEntry?: ListEntry | null;
+}
+
+export interface AuthSessionResponse {
+  session?: {
+    id?: string;
+    userId?: string;
+    expiresAt?: string;
+  } | null;
+  user?: {
+    id?: string;
+    username?: string | null;
+    name?: string | null;
+  } | null;
+}
+
+export interface StatusMapResponse {
+  statuses?: Record<string, string>;
+}
+
+export interface HistoryEntry {
+  manga_id: number;
+  title: string;
+  title_romanized?: string | null;
+  title_native?: string | null;
+  photo?: string | null;
+  chapter_id?: number | null;
+  chapter_number?: number | null;
+  current_page?: number | null;
+  total_pages?: number | null;
+  updated_at?: string | null;
+  is_blurworthy?: boolean | number | null;
+}
+
+export interface BookmarkUpdateEntry {
+  id: number;
+  title: string;
+  title_romanized?: string | null;
+  title_native?: string | null;
+  cover?: string | null;
+  is_adult?: boolean | null;
+  is_blurworthy?: boolean | number | null;
+  list_status?: string | null;
+  last_chapter?: {
+    id?: number;
+    number?: number | string | null;
+    released_at?: string | null;
+  } | null;
+  is_new?: boolean | null;
+}
+
+export interface HomePageLoaderData {
+  authenticated?: boolean;
+  history?: {
+    history?: HistoryEntry[];
+  } | null;
+  rows?: {
+    bookmarkUpdates?: BookmarkUpdateEntry[];
+    forYou?: {
+      items?: MangaSummary[];
+      total?: number;
+    } | null;
+  } | null;
 }
 
 export interface UploadGroup {

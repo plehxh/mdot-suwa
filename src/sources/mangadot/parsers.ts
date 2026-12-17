@@ -17,6 +17,7 @@ import {
   type TagSection,
 } from "@suwatte/toolchain/types";
 import { ADULT_GENRES, BASE_URL, LANGUAGE_BCP47_MAP } from "./constants.js";
+import { parseTrackStatus } from "./account.js";
 import type { SourceSettings, TitleLanguage } from "./settings.js";
 import type {
   ChapterRow,
@@ -425,6 +426,9 @@ export function parseMangaContent(
 
   const statistics = buildStatistics(manga);
   if (statistics) content.statistics = statistics;
+
+  const trackStatus = parseTrackStatus(loader.listEntry?.status);
+  if (trackStatus !== undefined) content.trackStatus = trackStatus;
 
   return content;
 }

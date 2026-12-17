@@ -88,6 +88,21 @@ export const HOME_RANGE_LABELS: Record<string, string> = {
   monthly: "This month",
 };
 
+export const POPULAR_GENRES: string[] = [
+  "Action",
+  "Adventure",
+  "Comedy",
+  "Drama",
+  "Fantasy",
+  "Horror",
+  "Mystery",
+  "Romance",
+  "Sci-Fi",
+  "Slice of Life",
+  "Sports",
+  "Supernatural",
+];
+
 export const STATUS_OPTIONS: LabeledOption[] = [
   { id: "Ongoing", title: "Ongoing" },
   { id: "Completed", title: "Completed" },
@@ -110,6 +125,11 @@ export const VOLUME_FILTER_OPTIONS: LabeledOption[] = [
 export const SCANLATOR_OPTIONS: LabeledOption[] = [
   { id: "with", title: "Has Scanlator Group" },
   { id: "without", title: "No Scanlator Group" },
+];
+
+export const LIBRARY_FILTER_OPTIONS: LabeledOption[] = [
+  { id: "in", title: "In Library" },
+  { id: "out", title: "Not in Library" },
 ];
 
 export const MIN_RATING_OPTIONS: LabeledOption[] = [

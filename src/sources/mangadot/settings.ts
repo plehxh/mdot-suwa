@@ -1,13 +1,20 @@
 import {
+  appSupports,
+  UIButton,
   UIPicker,
   UISelect,
+  UIText,
   UITextField,
   UIToggle,
+  UIWebViewButton,
   type IncludeExclude,
   type PopulatedForm,
   type UIForm,
+  type UIView,
 } from "@suwatte/toolchain/types";
+import type { SessionUser } from "./account.js";
 import {
+  BASE_URL,
   GENRE_NAMES,
   HOME_TYPE_OPTIONS,
   LANGUAGE_OPTIONS,
@@ -33,6 +40,8 @@ export interface SourceSettings {
   homeRange: HomeRange;
   homeTypes: string[];
   defaultVolumesFilter: DefaultVolumesFilter;
+  bypassAccountFilters: boolean;
+  syncReadingProgress: boolean;
 }
 
 export const SETTING_KEYS = {
@@ -48,6 +57,8 @@ export const SETTING_KEYS = {
   homeRange: "home_range",
   homeTypes: "home_types",
   defaultVolumesFilter: "default_volumes_filter",
+  bypassAccountFilters: "bypass_account_filters",
+  syncReadingProgress: "sync_reading_progress",
 } as const;
 
 const ALL_HOME_TYPES = HOME_TYPE_OPTIONS.map((option) => option.id);
@@ -65,6 +76,8 @@ export const DEFAULT_SETTINGS: SourceSettings = {
   homeRange: "weekly",
   homeTypes: ALL_HOME_TYPES,
   defaultVolumesFilter: "any",
+  bypassAccountFilters: false,
+  syncReadingProgress: true,
 };
 
 const MULTI_SELECT_KEYS = new Set<string>([
@@ -128,6 +141,8 @@ export async function readSettings(): Promise<SourceSettings> {
     homeRange,
     homeTypes,
     defaultVolumesFilter,
+    bypassAccountFilters,
+    syncReadingProgress,
   ] = await Promise.all([
     ObjectStore.string(SETTING_KEYS.releaseMode).catch(() => null),
     ObjectStore.boolean(SETTING_KEYS.volumeFallback).catch(() => null),
@@ -141,6 +156,8 @@ export async function readSettings(): Promise<SourceSettings> {
     ObjectStore.string(SETTING_KEYS.homeRange).catch(() => null),
     ObjectStore.get(SETTING_KEYS.homeTypes).catch(() => null),
     ObjectStore.string(SETTING_KEYS.defaultVolumesFilter).catch(() => null),
+    ObjectStore.boolean(SETTING_KEYS.bypassAccountFilters).catch(() => null),
+    ObjectStore.boolean(SETTING_KEYS.syncReadingProgress).catch(() => null),
   ]);
 
   const parsedHomeTypes = asStringArray(homeTypes, DEFAULT_SETTINGS.homeTypes);
@@ -191,6 +208,10 @@ export async function readSettings(): Promise<SourceSettings> {
       defaultVolumesFilter === "any"
         ? defaultVolumesFilter
         : DEFAULT_SETTINGS.defaultVolumesFilter,
+    bypassAccountFilters:
+      bypassAccountFilters ?? DEFAULT_SETTINGS.bypassAccountFilters,
+    syncReadingProgress:
+      syncReadingProgress ?? DEFAULT_SETTINGS.syncReadingProgress,
   };
 }
 
@@ -214,15 +235,77 @@ export async function saveSettings(data: PopulatedForm): Promise<void> {
   );
 }
 
-export function buildSettingsForm(current: SourceSettings): UIForm {
+export async function buildSettingsForm(
+  current: SourceSettings,
+  user: SessionUser | null,
+): Promise<UIForm> {
   const genreOptions = GENRE_NAMES.map((name) => ({ id: name, title: name }));
   const tagOptions = POPULAR_TAGS.map((tag) => ({
     id: tag.name,
     title: tag.name,
   }));
 
+  const [supportsText, supportsButton] = await Promise.all([
+    appSupports("formText"),
+    appSupports("formButton"),
+  ]);
+
+  const accountViews: UIView[] = [];
+  if (supportsText) {
+    accountViews.push(
+      UIText({
+        id: "account_status",
+        title: "Account",
+        text: user ? `Signed in as ${user.username}` : "Guest (not signed in)",
+      }),
+    );
+  }
+
+  accountViews.push(
+    UIWebViewButton({
+      title: user ? "Open MangaDot Account" : "Sign in to MangaDot",
+      url: { url: `${BASE_URL}/login` },
+    }),
+  );
+
+  if (user && supportsButton) {
+    accountViews.push(
+      UIButton({
+        id: "sign_out",
+        title: "Sign Out",
+        role: "destructive",
+        confirmation: "Sign out of your MangaDot account?",
+      }),
+    );
+  }
+
+  accountViews.push(
+    UIToggle({
+      id: SETTING_KEYS.bypassAccountFilters,
+      title: "Bypass MangaDot Account Filters",
+      subtitle:
+        "Ignore hidden genres and tags from your MangaDot account on Search.",
+      currentValue: current.bypassAccountFilters,
+      defaultValue: DEFAULT_SETTINGS.bypassAccountFilters,
+    }),
+    UIToggle({
+      id: SETTING_KEYS.syncReadingProgress,
+      title: "Sync Reading Progress",
+      subtitle:
+        "Send read chapters and page progress back to your MangaDot account.",
+      currentValue: current.syncReadingProgress,
+      defaultValue: DEFAULT_SETTINGS.syncReadingProgress,
+    }),
+  );
+
   return {
     sections: [
+      {
+        header: "Account",
+        footer:
+          "Optional. Sign in via WebView (supports 2FA) to unlock For You, Bookmark Updates, Continue Reading, library badges, and progress sync.",
+        views: accountViews,
+      },
       {
         header: "Chapters & Volumes",
         footer:

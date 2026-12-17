@@ -8,7 +8,8 @@ import emulate, {
   resetEmulatorStores,
 } from "@suwatte/toolchain/emulator";
 import { wrapDelegateWithValidation } from "@suwatte/toolchain/validate";
-import { ContentRating, ContentStatus, ContentType, ReadingMode } from "@suwatte/toolchain/types";
+import { ContentRating, ContentStatus, ContentType, ReadingMode, TrackStatus } from "@suwatte/toolchain/types";
+import { parseCompletedChapters } from "../src/sources/mangadot/account.js";
 import MangaDotSource from "../src/sources/mangadot/index.js";
 
 function makeResponse(
@@ -305,9 +306,12 @@ describe("MangaDotSource", () => {
 
   it("validates home page, sections, custom feeds, and respects home settings", async () => {
     const { raw, validated } = createSource(true);
-    const getSpy = vi.spyOn(raw.client, "get").mockResolvedValue(
-      makeResponse({ items: [SAMPLE_SEARCH_RESPONSE.manga_list[0]] }) as any,
-    );
+    const getSpy = vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
+      if (url.includes("/api/manga/section")) {
+        return makeResponse({ items: [SAMPLE_SEARCH_RESPONSE.manga_list[0]] }) as any;
+      }
+      return makeResponse(SAMPLE_SEARCH_RESPONSE) as any;
+    });
 
     await validated.onFormSubmitted!("settings", {
       home_range: "monthly",
@@ -316,23 +320,45 @@ describe("MangaDotSource", () => {
     });
 
     const home = await validated.getHomePage!();
-    expect(home.feeds[0].content.page).toBe("home");
+    expect(home.feeds.map((f) => f.id)).toEqual([
+      "home",
+      "latest",
+      "has_volumes",
+      "completed",
+      "longstrip",
+      "oneshots",
+    ]);
 
     const page = await validated.getItemPage!("home", 1);
-    expect(page.sections).toHaveLength(4);
+    expect(page.sections.map((s) => s.id)).toEqual([
+      "latest_updates",
+      "most_tracked",
+      "recently_added",
+      "top_rated",
+      "has_volumes",
+      "popular_genres",
+      "browse_all_1",
+    ]);
     expect(page.sections[1].subtitle).toBe("This month");
+    expect(page.isLastPage).toBe(false);
+
+    const page2 = await validated.getItemPage!("home", 2);
+    expect(page2.sections[0].id).toBe("browse_all_2");
 
     const items = await validated.getPageSectionItems!("most_tracked", "home");
     expect(items).toHaveLength(1);
     expect(items[0].title).toBe("Kyou mo Veranda de");
 
-    const [, reqConfig] = getSpy.mock.calls[0];
-    expect(reqConfig?.params).toMatchObject({
+    const sectionCall = getSpy.mock.calls.find(([u]) => u.includes("/api/manga/section"));
+    expect(sectionCall?.[1]?.params).toMatchObject({
       id: "most_tracked",
       adult: "0",
       origin: "JP,KR",
       range: "monthly",
     });
+
+    const volSection = await validated.getPageSectionItems!("has_volumes", "home");
+    expect(volSection).toHaveLength(1);
 
     const feeds = await validated.getCustomFeeds!();
     expect(feeds.map((f) => f.id)).toEqual([
@@ -381,7 +407,8 @@ describe("MangaDotSource", () => {
     expect(page1.items[0].id).toBe("2688");
     expect(page1.isLastPage).toBe(false);
 
-    expect(getSpy.mock.calls[0][1]?.params).toMatchObject({
+    const searchCalls = getSpy.mock.calls.filter(([u]) => u === "/api/search");
+    expect(searchCalls[0][1]?.params).toMatchObject({
       search: "balcony",
       sortBy: "rating",
       sortOrder: "asc",
@@ -418,7 +445,8 @@ describe("MangaDotSource", () => {
       },
       2,
     );
-    expect(getSpy.mock.calls[1][1]?.params?.cursor).toBe("cursor-page-2");
+    const searchCallsAfter = getSpy.mock.calls.filter(([u]) => u === "/api/search");
+    expect(searchCallsAfter[1][1]?.params?.cursor).toBe("cursor-page-2");
   });
 
   it("includes mature titles when Safe Mode is off", async () => {
@@ -532,8 +560,12 @@ describe("MangaDotSource", () => {
 
   it("validates the full settings form and throws CloudflareError on challenge responses", async () => {
     const { raw, validated } = createSource(true);
+    vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
+      if (url.includes("/api/auth/get-session")) return makeResponse(null) as any;
+      return makeResponse(SAMPLE_SEARCH_RESPONSE) as any;
+    });
     const form = await validated.getSettingsPage!();
-    expect(form?.sections).toHaveLength(4);
+    expect(form?.sections).toHaveLength(5);
 
     vi.spyOn(raw.client, "get").mockResolvedValue(
       makeResponse("<html><title>Just a moment...</title></html>", 403, {
@@ -544,6 +576,81 @@ describe("MangaDotSource", () => {
     await expect(validated.getSearchResults({}, 1)).rejects.toBeInstanceOf(
       CloudflareError,
     );
+  });
+
+  it("supports WebView account session, status badges, library filter, filters=off, and progress sync", async () => {
+    expect(parseCompletedChapters("1-3,5,6.5,2")).toEqual([1, 2, 3, 5, 6.5]);
+
+    const { raw, validated } = createSource(false);
+    const getSpy = vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
+      if (url.includes("/api/auth/get-session")) {
+        return makeResponse({
+          session: { id: "s1", userId: "u1" },
+          user: { id: "u1", username: "plehh" },
+        }) as any;
+      }
+      if (url.includes("/api/lists/status-map")) {
+        return makeResponse({ statuses: { "2688": "reading" } }) as any;
+      }
+      if (url.includes("/api/search")) {
+        return makeResponse(SAMPLE_SEARCH_RESPONSE) as any;
+      }
+      if (url.includes("/manga/47.data")) {
+        return makeResponse(SAMPLE_DETAIL_TURBO) as any;
+      }
+      return makeResponse({}) as any;
+    });
+    const postSpy = vi.spyOn(raw.client, "post").mockResolvedValue(
+      makeResponse({}) as any,
+    );
+
+    await validated.onFormSubmitted!("settings", {
+      adult_mode: "all",
+      bypass_account_filters: true,
+      sync_reading_progress: true,
+    });
+
+    const search = await validated.getSearchResults(
+      { filters: { library: "in" } },
+      1,
+    );
+    expect(search.items[0].trackStatus).toBe(TrackStatus.READING);
+    const searchCall = getSpy.mock.calls.find(([u]) => u.includes("/api/search"));
+    expect(searchCall?.[1]?.params).toMatchObject({
+      library: "in",
+      filters: "off",
+    });
+
+    await validated.onChaptersMarked!("2688", [1, 2], true);
+    expect(postSpy).toHaveBeenCalledWith("/api/lists/progress/chapters", {
+      manga_id: 2688,
+      numbers: [1, 2],
+      read: true,
+    });
+
+    await validated.onPageRead!("2688", "ch:3578186", 12);
+    expect(postSpy).toHaveBeenCalledWith("/api/progress", {
+      chapter_id: 3578186,
+      manga_id: 2688,
+      source: "user",
+      current_page: 12,
+      is_completed: 0,
+      mode: "long-strip",
+    });
+
+    await validated.onChapterProgress!("2688", "vol:3578102", 0.98);
+    expect(postSpy).toHaveBeenCalledWith("/api/progress", {
+      chapter_id: 3578102,
+      manga_id: 2688,
+      source: "user",
+      current_page: 0,
+      is_completed: 1,
+      mode: "long-strip",
+    });
+
+    const signOutRes = await validated.onFormAction!("settings", "sign_out", {});
+    expect(signOutRes).toMatchObject({ reload: true });
+    expect(postSpy).toHaveBeenCalledWith("/api/auth/sign-out", {});
   });
 
   it("supports Adult Mode (All Content showing SFW + 18+ together) and Safe Only overrides", async () => {
@@ -560,14 +667,16 @@ describe("MangaDotSource", () => {
 
     const homeItems = await validated.getPageSectionItems!("latest_updates", "home");
     expect(homeItems).toHaveLength(2);
-    expect(getSpy.mock.calls[0][1]?.params).toMatchObject({
+    const sectionCall = getSpy.mock.calls.find(([u]) => u === "/api/manga/section");
+    expect(sectionCall?.[1]?.params).toMatchObject({
       id: "latest_updates",
       adult: "both",
     });
 
     const searchRes = await validated.getSearchResults({}, 1);
     expect(searchRes.items).toHaveLength(2);
-    expect(getSpy.mock.calls[1][1]?.params?.hide_adult).toBeUndefined();
+    const searchCall = getSpy.mock.calls.find(([u]) => u === "/api/search");
+    expect(searchCall?.[1]?.params?.hide_adult).toBeUndefined();
 
     const filters = await validated.getSearchFilters!();
     const genreFilter = filters.find((f) => f.id === "genres");
@@ -583,7 +692,8 @@ describe("MangaDotSource", () => {
     });
     const safeRes = await safeOverride.validated.getSearchResults({}, 1);
     expect(safeRes.items).toHaveLength(1);
-    expect(safeSpy.mock.calls[0][1]?.params?.hide_adult).toBe("1");
+    const safeSearchCall = safeSpy.mock.calls.find(([u]) => u === "/api/search");
+    expect(safeSearchCall?.[1]?.params?.hide_adult).toBe("1");
   });
 
   it("applies global hidden genres/tags across Home and Search and supports custom search tags", async () => {
@@ -601,8 +711,9 @@ describe("MangaDotSource", () => {
 
     // Home section routes through /api/search with excluded genres/tags
     await validated.getPageSectionItems!("most_tracked", "home");
-    expect(getSpy.mock.calls[0][0]).toBe("/api/search");
-    expect(getSpy.mock.calls[0][1]?.params).toMatchObject({
+    const homeSearchCall = getSpy.mock.calls.find(([u]) => u === "/api/search");
+    expect(homeSearchCall?.[0]).toBe("/api/search");
+    expect(homeSearchCall?.[1]?.params).toMatchObject({
       sortBy: "tracked",
       genres: "-Horror,-Romance",
       tags: "-Gore,-Netorare,-Nudity",
@@ -618,7 +729,8 @@ describe("MangaDotSource", () => {
       },
       1,
     );
-    expect(getSpy.mock.calls[1][1]?.params).toMatchObject({
+    const allSearchCalls = getSpy.mock.calls.filter(([u]) => u === "/api/search");
+    expect(allSearchCalls[1]?.[1]?.params).toMatchObject({
       genres: "Romance,-Horror",
       tags: "Isekai,-Betrayal,-Gore,-Netorare,-Nudity",
     });
@@ -642,6 +754,9 @@ describe("MangaDotSource", () => {
     };
 
     const detail2688 = findBody("/manga/2688.data");
+    const rootHome = findBody("/_root.data");
+    const statusMap = findBody("/api/lists/status-map");
+    const sessionBody = findBody("/api/auth/get-session");
     const vols2688 = findBody("/api/manga/2688/volumes");
     const ch2688 = findBody("/api/manga/2688/chapters/list");
     const volImgs = findBody("/api/uploads/3578107/images");
@@ -649,6 +764,9 @@ describe("MangaDotSource", () => {
 
     const { raw, validated } = createSource(true);
     vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
+      if (url.includes("/api/auth/get-session")) return makeResponse(sessionBody) as any;
+      if (url.includes("/api/lists/status-map")) return makeResponse(statusMap) as any;
+      if (url.includes("/_root.data")) return makeResponse(rootHome) as any;
       if (url.includes("/manga/2688.data")) return makeResponse(detail2688) as any;
       if (url.includes("/api/manga/2688/volumes")) return makeResponse(vols2688) as any;
       if (url.includes("/api/manga/2688/chapters/list")) return makeResponse(ch2688) as any;
@@ -657,9 +775,19 @@ describe("MangaDotSource", () => {
       return makeResponse({}) as any;
     });
 
+    const homePage = await validated.getItemPage!("home", 1);
+    expect(homePage.sections.some((s) => s.id === "continue_reading")).toBe(true);
+    expect(homePage.sections.some((s) => s.id === "bookmark_updates")).toBe(true);
+    expect(homePage.sections.some((s) => s.id === "for_you")).toBe(true);
+
+    const progress = await validated.getContentProgress!("2688");
+    expect(progress?.status).toBe(TrackStatus.READING);
+    expect(progress?.readChapters).toEqual([21]);
+
     const content = await validated.getContent("2688");
     expect(content.title).toBe("On the Balcony Again Today");
     expect(content.endpoints?.anilist).toBe("154705");
+    expect(content.trackStatus).toBe(TrackStatus.READING);
 
     const chapters = await validated.getChapters!("2688");
     expect(chapters.some((c) => c.id.startsWith("vol:"))).toBe(true);

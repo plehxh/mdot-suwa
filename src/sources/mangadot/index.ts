@@ -6,6 +6,7 @@ import {
   ItemListDestination,
   PageSectionStyle,
   PickerFilter,
+  SearchDestination,
   SearchFilter,
   SelectFilter,
   TextFilter,
@@ -13,6 +14,7 @@ import {
   type Chapter,
   type ChapterPage,
   type Content,
+  type ContentProgressData,
   type Delegate,
   type Destination,
   type HomePage,
@@ -28,8 +30,20 @@ import {
   type SourceConfiguration,
   type SourceFeed,
   type SourceInfo,
+  type TrackStatus,
   type UIForm,
+  type UIFormActionResult,
 } from "@suwatte/toolchain/types";
+import {
+  buildStatusMap,
+  extractAccountHomeRows,
+  extractSessionUser,
+  parseBookmarkUpdateItem,
+  parseCompletedChapters,
+  parseHistoryItem,
+  parseTrackStatus,
+  type SessionUser,
+} from "./account.js";
 import {
   ADULT_GENRES,
   BASE_URL,
@@ -39,10 +53,12 @@ import {
   HOME_TYPE_OPTIONS,
   HOME_TYPE_ORIGINS,
   LANGUAGE_OPTIONS,
+  LIBRARY_FILTER_OPTIONS,
   MIN_CHAPTERS_OPTIONS,
   MIN_RATING_OPTIONS,
   ORIGIN_OPTIONS,
   PAGE_LIMIT,
+  POPULAR_GENRES,
   POPULAR_TAGS,
   SCANLATOR_OPTIONS,
   SECTION_LIMIT,
@@ -56,6 +72,7 @@ import {
   parseChapterPages,
   parseMangaContent,
   parseMangaItem,
+  parseTimestamp,
 } from "./parsers.js";
 import {
   buildSettingsForm,
@@ -67,10 +84,13 @@ import {
 } from "./settings.js";
 import { decodeTurboStream } from "./turbo.js";
 import type {
+  AuthSessionResponse,
   ChapterRow,
+  HomePageLoaderData,
   MangaDetailLoaderData,
   SearchResponse,
   SectionResponse,
+  StatusMapResponse,
   UploadImagesResponse,
   VolumeRow,
 } from "./types.js";
@@ -81,12 +101,13 @@ interface IncludeExcludeValue {
 }
 
 const MAX_CURSOR_CACHE_SIZE = 100;
+const ACCOUNT_CACHE_TTL_MS = 60_000;
 
 export default class MangaDotSource implements Delegate {
   static info: SourceInfo = {
     id: "all.mangadot.net",
     name: "MangaDot",
-    version: 1.1,
+    version: 1.2,
     website: BASE_URL,
     thumbnail: "mangadot.png",
     rating: ContentRating.SUGGESTIVE,
@@ -104,6 +125,11 @@ export default class MangaDotSource implements Delegate {
   });
 
   private searchCursors = new Map<string, string>();
+  private sessionCache: { user: SessionUser | null; at: number } | null = null;
+  private statusMapCache: {
+    map: Map<string, TrackStatus>;
+    at: number;
+  } | null = null;
 
   getConfiguration(): SourceConfiguration {
     return {
@@ -112,6 +138,12 @@ export default class MangaDotSource implements Delegate {
       useClientForImageRequests: true,
       urlHosts: ["mangadot.net"],
     };
+  }
+
+  private invalidateAccountCaches(): void {
+    this.sessionCache = null;
+    this.statusMapCache = null;
+    this.searchCursors.clear();
   }
 
   private async isSafeModeEnabled(): Promise<boolean> {
@@ -164,6 +196,138 @@ export default class MangaDotSource implements Delegate {
     return (await response.json()) as T;
   }
 
+  private async getSessionUser(forceRefresh = false): Promise<SessionUser | null> {
+    const now = Date.now();
+    if (
+      !forceRefresh &&
+      this.sessionCache &&
+      now - this.sessionCache.at < ACCOUNT_CACHE_TTL_MS
+    ) {
+      return this.sessionCache.user;
+    }
+
+    try {
+      const response = await this.client.get("/api/auth/get-session");
+      if (!response.ok) {
+        this.sessionCache = { user: null, at: now };
+        return null;
+      }
+      const payload = (await response.json()) as AuthSessionResponse;
+      const user = extractSessionUser(payload);
+      this.sessionCache = { user, at: now };
+      return user;
+    } catch {
+      this.sessionCache = { user: null, at: now };
+      return null;
+    }
+  }
+
+  private async getStatusMap(): Promise<Map<string, TrackStatus>> {
+    const user = await this.getSessionUser();
+    if (!user) return new Map();
+
+    const now = Date.now();
+    if (
+      this.statusMapCache &&
+      now - this.statusMapCache.at < ACCOUNT_CACHE_TTL_MS
+    ) {
+      return this.statusMapCache.map;
+    }
+
+    try {
+      const response = await this.client.get("/api/lists/status-map");
+      if (!response.ok) return new Map();
+      const payload = (await response.json()) as StatusMapResponse;
+      const map = buildStatusMap(payload);
+      this.statusMapCache = { map, at: now };
+      return map;
+    } catch {
+      return new Map();
+    }
+  }
+
+  private applyStatusBadges(
+    items: Item[],
+    statusMap: Map<string, TrackStatus>,
+  ): Item[] {
+    if (statusMap.size === 0) return items;
+    return items.map((item) => {
+      if (item.trackStatus !== undefined) return item;
+      const status = statusMap.get(item.id);
+      return status !== undefined ? { ...item, trackStatus: status } : item;
+    });
+  }
+
+  private async fetchAccountHomeSections(
+    settings: SourceSettings,
+    hideAdult: boolean,
+    statusMap: Map<string, TrackStatus>,
+  ): Promise<ItemPageResponse["sections"]> {
+    try {
+      const raw = await this.fetchJson<unknown>("/_root.data", {
+        adult: hideAdult ? "0" : "both",
+        _routes: "pages/HomePage",
+      });
+      const decoded = decodeTurboStream<{
+        "pages/HomePage"?: { data?: HomePageLoaderData };
+      }>(raw);
+
+      const accountRows = extractAccountHomeRows(
+        decoded["pages/HomePage"]?.data,
+      );
+      if (!accountRows.authenticated) return [];
+
+      const sections: ItemPageResponse["sections"] = [];
+
+      const historyItems = this.applyStatusBadges(
+        accountRows.history
+          .map((entry) => parseHistoryItem(entry, settings.titleLanguage))
+          .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE),
+        statusMap,
+      );
+      if (historyItems.length > 0) {
+        sections.push({
+          id: "continue_reading",
+          title: "Continue Reading",
+          style: PageSectionStyle.READABLE,
+          items: historyItems,
+        });
+      }
+
+      const bookmarkItems = accountRows.bookmarkUpdates
+        .map((entry) => parseBookmarkUpdateItem(entry, settings.titleLanguage))
+        .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
+      if (bookmarkItems.length > 0) {
+        sections.push({
+          id: "bookmark_updates",
+          title: "Bookmark Updates",
+          style: PageSectionStyle.DEFAULT,
+          items: bookmarkItems,
+        });
+      }
+
+      const forYouItems = this.applyStatusBadges(
+        accountRows.forYou
+          .map((entry) => parseMangaItem(entry, settings.titleLanguage))
+          .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE),
+        statusMap,
+      );
+      if (forYouItems.length > 0) {
+        sections.push({
+          id: "for_you",
+          title: "For You",
+          subtitle: "Recommended based on your account",
+          style: PageSectionStyle.DEFAULT,
+          items: forYouItems,
+        });
+      }
+
+      return sections;
+    } catch {
+      return [];
+    }
+  }
+
   private storeCursor(key: string, cursor: string): void {
     if (this.searchCursors.size >= MAX_CURSOR_CACHE_SIZE) {
       const oldest = this.searchCursors.keys().next().value;
@@ -181,6 +345,14 @@ export default class MangaDotSource implements Delegate {
     }
     const origins = homeTypes.flatMap((type) => HOME_TYPE_ORIGINS[type] ?? []);
     return origins.length > 0 ? origins.join(",") : undefined;
+  }
+
+  private buildBrowseOriginFilter(
+    homeTypes: string[],
+  ): { include: string[]; exclude: string[] } | undefined {
+    const originParam = this.buildOriginParam(homeTypes);
+    if (!originParam) return undefined;
+    return { include: originParam.split(","), exclude: [] };
   }
 
   private mergeIncludeExclude(
@@ -237,58 +409,167 @@ export default class MangaDotSource implements Delegate {
           title: "Home",
           content: { page: "home" },
         },
+        {
+          id: "latest",
+          title: "Latest",
+          content: { list: { key: "latest_updates" } },
+        },
+        {
+          id: "has_volumes",
+          title: "Has Volumes",
+          content: { list: { key: "has_volumes" } },
+        },
+        {
+          id: "completed",
+          title: "Completed",
+          content: { list: { key: "completed" } },
+        },
+        {
+          id: "longstrip",
+          title: "Long Strip",
+          content: { list: { key: "longstrip" } },
+        },
+        {
+          id: "oneshots",
+          title: "One Shots",
+          content: { list: { key: "oneshots" } },
+        },
       ],
     };
   }
 
-  async getItemPage(key: string, _page: number): Promise<ItemPageResponse> {
+  async getItemPage(key: string, page: number): Promise<ItemPageResponse> {
     if (key !== "home") {
       return { sections: [], isLastPage: true };
     }
 
     const settings = await readSettings();
+    const originFilter = this.buildBrowseOriginFilter(settings.homeTypes);
+    const browseRequest: SearchRequest = {
+      sort: { key: "latest", ascending: false },
+      filters: originFilter ? { origin: originFilter } : {},
+    };
+
+    if (page > 1) {
+      const next = await this.getSearchResults(browseRequest, page);
+      if (next.items.length === 0) {
+        return { sections: [], isLastPage: true };
+      }
+      return {
+        sections: [
+          {
+            id: `browse_all_${page}`,
+            title: `More Titles · Page ${page}`,
+            style: PageSectionStyle.GRID,
+            items: next.items,
+          },
+        ],
+        isLastPage: Boolean(next.isLastPage),
+      };
+    }
+
+    const hideAdult = await this.shouldHideAdult(settings);
+    const [user, statusMap, browsePage] = await Promise.all([
+      this.getSessionUser(),
+      this.getStatusMap(),
+      this.getSearchResults(browseRequest, 1),
+    ]);
+
+    const accountSections = user
+      ? await this.fetchAccountHomeSections(settings, hideAdult, statusMap)
+      : [];
+
     const rangeSubtitle = HOME_RANGE_LABELS[settings.homeRange] ?? "This week";
+    const hiddenGenresLower = new Set(
+      settings.hiddenGenres.map((genre) => genre.toLowerCase()),
+    );
+    const genreItems: Item[] = POPULAR_GENRES.filter(
+      (genre) => !hiddenGenresLower.has(genre.toLowerCase()),
+    ).map((genre) => ({
+      id: `genre:${genre}`,
+      title: genre,
+      rating: ContentRating.EVERYONE,
+      destination: SearchDestination(
+        { filters: { genres: { include: [genre], exclude: [] } } },
+        genre,
+      ),
+    }));
+
+    const sections: ItemPageResponse["sections"] = [
+      ...accountSections,
+      {
+        id: "latest_updates",
+        title: "Latest Updates",
+        style: PageSectionStyle.DEFAULT,
+        destination: ItemListDestination(
+          { key: "latest_updates" },
+          "Latest Updates",
+        ),
+      },
+      {
+        id: "most_tracked",
+        title: "Most Tracked",
+        subtitle: rangeSubtitle,
+        style: PageSectionStyle.RANKED,
+        destination: ItemListDestination(
+          { key: "most_tracked" },
+          "Most Tracked",
+        ),
+      },
+      {
+        id: "recently_added",
+        title: "Recently Added",
+        subtitle: rangeSubtitle,
+        style: PageSectionStyle.DEFAULT,
+        destination: ItemListDestination(
+          { key: "recently_added" },
+          "Recently Added",
+        ),
+      },
+      {
+        id: "top_rated",
+        title: "Top Rated",
+        subtitle: rangeSubtitle,
+        style: PageSectionStyle.DEFAULT,
+        destination: ItemListDestination({ key: "top_rated" }, "Top Rated"),
+      },
+      {
+        id: "has_volumes",
+        title: "Has Volumes",
+        subtitle: "Series with volume uploads",
+        style: PageSectionStyle.DEFAULT,
+        destination: ItemListDestination(
+          { key: "has_volumes" },
+          "Has Volumes",
+        ),
+      },
+    ];
+
+    if (genreItems.length > 0) {
+      sections.push({
+        id: "popular_genres",
+        title: "Popular Genres",
+        style: PageSectionStyle.TAG_GRID,
+        items: genreItems,
+      });
+    }
+
+    if (browsePage.items.length > 0) {
+      sections.push({
+        id: "browse_all_1",
+        title: "Browse Latest",
+        style: PageSectionStyle.GRID,
+        items: browsePage.items,
+        destination: ItemListDestination(
+          { key: "latest_updates" },
+          "Latest Updates",
+        ),
+      });
+    }
 
     return {
-      sections: [
-        {
-          id: "latest_updates",
-          title: "Latest Updates",
-          style: PageSectionStyle.DEFAULT,
-          destination: ItemListDestination(
-            { key: "latest_updates" },
-            "Latest Updates",
-          ),
-        },
-        {
-          id: "most_tracked",
-          title: "Most Tracked",
-          subtitle: rangeSubtitle,
-          style: PageSectionStyle.RANKED,
-          destination: ItemListDestination(
-            { key: "most_tracked" },
-            "Most Tracked",
-          ),
-        },
-        {
-          id: "recently_added",
-          title: "Recently Added",
-          subtitle: rangeSubtitle,
-          style: PageSectionStyle.DEFAULT,
-          destination: ItemListDestination(
-            { key: "recently_added" },
-            "Recently Added",
-          ),
-        },
-        {
-          id: "top_rated",
-          title: "Top Rated",
-          subtitle: rangeSubtitle,
-          style: PageSectionStyle.DEFAULT,
-          destination: ItemListDestination({ key: "top_rated" }, "Top Rated"),
-        },
-      ],
-      isLastPage: true,
+      sections,
+      isLastPage: Boolean(browsePage.isLastPage),
     };
   }
 
@@ -297,10 +578,37 @@ export default class MangaDotSource implements Delegate {
     _pageKey: string,
   ): Promise<Item[]> {
     const settings = await readSettings();
-    const hideAdult = await this.shouldHideAdult(settings);
+    const [hideAdult, statusMap] = await Promise.all([
+      this.shouldHideAdult(settings),
+      this.getStatusMap(),
+    ]);
     const hiddenTags = getAllHiddenTags(settings);
     const hasGlobalTermFilters =
       settings.hiddenGenres.length > 0 || hiddenTags.length > 0;
+
+    if (sectionKey === "has_volumes") {
+      const params: Record<string, Primitive> = {
+        sortBy: "latest",
+        sortOrder: "desc",
+        has_volumes: "1",
+        lang: "all",
+        limit: SECTION_LIMIT,
+      };
+      const origin = this.buildOriginParam(settings.homeTypes);
+      if (origin) params.origin = origin;
+      const genres = this.mergeIncludeExclude(undefined, settings.hiddenGenres);
+      if (genres) params.genres = genres;
+      const tags = this.mergeIncludeExclude(undefined, hiddenTags);
+      if (tags) params.tags = tags;
+      if (settings.bypassAccountFilters) params.filters = "off";
+      if (hideAdult) params.hide_adult = "1";
+
+      const data = await this.fetchJson<SearchResponse>("/api/search", params);
+      const items = (data.manga_list ?? [])
+        .map((entry) => parseMangaItem(entry, settings.titleLanguage))
+        .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
+      return this.applyStatusBadges(items, statusMap);
+    }
 
     // When global hidden genres/tags are set, query /api/search so MangaDot
     // excludes them server-side on Home sections too.
@@ -328,12 +636,14 @@ export default class MangaDotSource implements Delegate {
       const tags = this.mergeIncludeExclude(undefined, hiddenTags);
       if (tags) params.tags = tags;
 
+      if (settings.bypassAccountFilters) params.filters = "off";
       if (hideAdult) params.hide_adult = "1";
 
       const data = await this.fetchJson<SearchResponse>("/api/search", params);
-      return (data.manga_list ?? [])
+      const items = (data.manga_list ?? [])
         .map((entry) => parseMangaItem(entry, settings.titleLanguage))
         .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
+      return this.applyStatusBadges(items, statusMap);
     }
 
     const params: Record<string, Primitive> = {
@@ -358,9 +668,10 @@ export default class MangaDotSource implements Delegate {
       params,
     );
 
-    return (data.items ?? [])
+    const items = (data.items ?? [])
       .map((entry) => parseMangaItem(entry, settings.titleLanguage))
       .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
+    return this.applyStatusBadges(items, statusMap);
   }
 
   async getCustomFeeds(): Promise<SourceFeed[]> {
@@ -469,6 +780,12 @@ export default class MangaDotSource implements Delegate {
       SearchFilter("volumes", "Volumes", PickerFilter(VOLUME_FILTER_OPTIONS)),
       SearchFilter("scanlator", "Scanlator", PickerFilter(SCANLATOR_OPTIONS)),
       SearchFilter(
+        "library",
+        "MangaDot Library",
+        PickerFilter(LIBRARY_FILTER_OPTIONS),
+        "Requires signing in to MangaDot",
+      ),
+      SearchFilter(
         "lang",
         "Chapter Language",
         SelectFilter(LANGUAGE_OPTIONS, false),
@@ -552,6 +869,10 @@ export default class MangaDotSource implements Delegate {
       params.has_scanlator = "0";
     }
 
+    if (filters.library === "in" || filters.library === "out") {
+      params.library = filters.library;
+    }
+
     const langValue = filters.lang as IncludeExcludeValue | undefined;
     if (langValue?.include?.length) {
       params.lang = langValue.include.join(",");
@@ -579,6 +900,10 @@ export default class MangaDotSource implements Delegate {
       params.artist = filters.artist.trim();
     }
 
+    if (settings.bypassAccountFilters) {
+      params.filters = "off";
+    }
+
     if (hideAdult) {
       params.hide_adult = "1";
     }
@@ -591,7 +916,10 @@ export default class MangaDotSource implements Delegate {
     page: number,
   ): Promise<PagedItemList> {
     const settings = await readSettings();
-    const hideAdult = await this.shouldHideAdult(settings);
+    const [hideAdult, statusMap] = await Promise.all([
+      this.shouldHideAdult(settings),
+      this.getStatusMap(),
+    ]);
 
     const params = this.buildSearchParams(request, settings, hideAdult);
     const fingerprint = JSON.stringify(params);
@@ -611,9 +939,12 @@ export default class MangaDotSource implements Delegate {
       this.storeCursor(`${fingerprint}::${page + 1}`, nextCursor);
     }
 
-    const items = (data.manga_list ?? [])
-      .map((entry) => parseMangaItem(entry, settings.titleLanguage))
-      .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
+    const items = this.applyStatusBadges(
+      (data.manga_list ?? [])
+        .map((entry) => parseMangaItem(entry, settings.titleLanguage))
+        .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE),
+      statusMap,
+    );
 
     const totalPages = data.pagination?.total_pages ?? page;
     const isLastPage =
@@ -626,14 +957,12 @@ export default class MangaDotSource implements Delegate {
     };
   }
 
-  async getContent(contentId: string): Promise<Content> {
-    const settings = await readSettings();
-    const [hideAdult, raw] = await Promise.all([
-      this.shouldHideAdult(settings),
-      this.fetchJson<unknown>(`/manga/${contentId}.data`, {
-        _routes: "pages/MangaDetailPage",
-      }),
-    ]);
+  private async fetchMangaLoaderData(
+    contentId: string,
+  ): Promise<MangaDetailLoaderData> {
+    const raw = await this.fetchJson<unknown>(`/manga/${contentId}.data`, {
+      _routes: "pages/MangaDetailPage",
+    });
 
     const decoded = decodeTurboStream<{
       "pages/MangaDetailPage"?: { data?: MangaDetailLoaderData };
@@ -643,6 +972,15 @@ export default class MangaDotSource implements Delegate {
     if (!loaderData) {
       throw new Error(`Unable to read MangaDot details for series ${contentId}.`);
     }
+    return loaderData;
+  }
+
+  async getContent(contentId: string): Promise<Content> {
+    const settings = await readSettings();
+    const [hideAdult, loaderData] = await Promise.all([
+      this.shouldHideAdult(settings),
+      this.fetchMangaLoaderData(contentId),
+    ]);
 
     return parseMangaContent(loaderData, settings, hideAdult);
   }
@@ -710,14 +1048,152 @@ export default class MangaDotSource implements Delegate {
     return parseChapterPages(data.images ?? []);
   }
 
+  async getContentProgress(id: string): Promise<ContentProgressData | null> {
+    const user = await this.getSessionUser();
+    if (!user) return null;
+
+    try {
+      const loader = await this.fetchMangaLoaderData(id);
+      const status = parseTrackStatus(loader.listEntry?.status);
+      const readChapters = parseCompletedChapters(
+        loader.progressCompact?.chapter?.done,
+      );
+      const lastReadDate = parseTimestamp(loader.listEntry?.updated_at);
+
+      if (status === undefined && readChapters.length === 0) {
+        return null;
+      }
+
+      const data: ContentProgressData = {};
+      if (status !== undefined) data.status = status;
+      if (readChapters.length > 0) data.readChapters = readChapters;
+      if (lastReadDate) data.lastReadDate = lastReadDate;
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  async onChaptersMarked(
+    id: string,
+    chapters: number[],
+    isRead: boolean,
+  ): Promise<void> {
+    const [settings, user] = await Promise.all([
+      readSettings(),
+      this.getSessionUser(),
+    ]);
+    if (!user || !settings.syncReadingProgress) return;
+
+    const mangaId = Number(id);
+    const numbers = chapters.filter((n) => Number.isFinite(n) && n >= 0);
+    if (!Number.isFinite(mangaId) || numbers.length === 0) return;
+
+    try {
+      await this.client.post("/api/lists/progress/chapters", {
+        manga_id: mangaId,
+        numbers,
+        read: isRead,
+      });
+    } catch {
+      // Never interrupt reading on sync failure.
+    }
+  }
+
+  async onPageRead(
+    contentId: string,
+    chapterId: string,
+    page: number,
+  ): Promise<void> {
+    const [settings, user] = await Promise.all([
+      readSettings(),
+      this.getSessionUser(),
+    ]);
+    if (!user || !settings.syncReadingProgress) return;
+
+    const mangaId = Number(contentId);
+    const uploadId = Number(chapterId.replace(/^(?:ch|vol):/, ""));
+    if (!Number.isFinite(mangaId) || !Number.isFinite(uploadId)) return;
+
+    try {
+      await this.client.post("/api/progress", {
+        chapter_id: uploadId,
+        manga_id: mangaId,
+        source: "user",
+        current_page: Math.max(0, Math.floor(page)),
+        is_completed: 0,
+        mode: "long-strip",
+      });
+    } catch {
+      // Never interrupt reading on sync failure.
+    }
+  }
+
+  async onChapterProgress(
+    contentId: string,
+    chapterId: string,
+    progression: number,
+  ): Promise<void> {
+    if (progression < 0.95) return;
+
+    const [settings, user] = await Promise.all([
+      readSettings(),
+      this.getSessionUser(),
+    ]);
+    if (!user || !settings.syncReadingProgress) return;
+
+    const mangaId = Number(contentId);
+    const uploadId = Number(chapterId.replace(/^(?:ch|vol):/, ""));
+    if (!Number.isFinite(mangaId) || !Number.isFinite(uploadId)) return;
+
+    try {
+      await this.client.post("/api/progress", {
+        chapter_id: uploadId,
+        manga_id: mangaId,
+        source: "user",
+        current_page: 0,
+        is_completed: 1,
+        mode: "long-strip",
+      });
+    } catch {
+      // Never interrupt reading on sync failure.
+    }
+  }
+
   async getSettingsPage(): Promise<UIForm> {
-    const settings = await readSettings();
-    return buildSettingsForm(settings);
+    const [settings, user] = await Promise.all([
+      readSettings(),
+      this.getSessionUser(true),
+    ]);
+    return buildSettingsForm(settings, user);
   }
 
   async onFormSubmitted(_id: string, data: PopulatedForm): Promise<void> {
     await saveSettings(data);
-    this.searchCursors.clear();
+    this.invalidateAccountCaches();
+  }
+
+  async onFormAction(
+    _formId: string,
+    actionId: string,
+    _data: PopulatedForm,
+  ): Promise<UIFormActionResult | void> {
+    if (actionId === "sign_out") {
+      await this.clearAuthentication();
+      return {
+        reload: true,
+        message: "Signed out of MangaDot.",
+      };
+    }
+  }
+
+  async clearAuthentication(): Promise<void> {
+    try {
+      await this.client.post("/api/auth/sign-out", {});
+    } catch {
+      // Clear local caches even if the session was already expired.
+    }
+    this.invalidateAccountCaches();
   }
 
   async handleURL(url: string): Promise<Destination | null> {
