@@ -376,7 +376,8 @@ describe("MangaDotSource", () => {
     );
 
     const sorts = await validated.getSortOptions!();
-    expect(sorts.options.length).toBe(6);
+    expect(sorts.options.length).toBe(7);
+    expect(sorts.options[0].id).toBe("relevance");
 
     const filters = await validated.getSearchFilters!();
     expect(filters.map((f) => f.id)).toContain("volumes");
@@ -447,6 +448,30 @@ describe("MangaDotSource", () => {
     );
     const searchCallsAfter = getSpy.mock.calls.filter(([u]) => u === "/api/search");
     expect(searchCallsAfter[1][1]?.params?.cursor).toBe("cursor-page-2");
+  });
+
+  it("defaults text queries to relevance sort and skips default volume filter on text searches", async () => {
+    const { raw, validated } = createSource(true);
+    const getSpy = vi.spyOn(raw.client, "get").mockResolvedValue(
+      makeResponse(SAMPLE_SEARCH_RESPONSE) as any,
+    );
+
+    await validated.onFormSubmitted!("settings", {
+      default_volumes_filter: "with",
+    });
+
+    // Text query (e.g. migration): sortBy=relevance, no has_volumes=1
+    await validated.getSearchResults({ query: "HUNTER×HUNTER" }, 1);
+    const textCall = getSpy.mock.calls.find(([u]) => u === "/api/search");
+    expect(textCall?.[1]?.params?.sortBy).toBe("relevance");
+    expect(textCall?.[1]?.params?.search).toBe("HUNTER×HUNTER");
+    expect(textCall?.[1]?.params?.has_volumes).toBeUndefined();
+
+    // Empty query with relevance selected: falls back to latest, applies default volume filter
+    await validated.getSearchResults({ sort: { key: "relevance" } }, 1);
+    const browseCalls = getSpy.mock.calls.filter(([u]) => u === "/api/search");
+    expect(browseCalls[1]?.[1]?.params?.sortBy).toBe("latest");
+    expect(browseCalls[1]?.[1]?.params?.has_volumes).toBe("1");
   });
 
   it("includes mature titles when Safe Mode is off", async () => {

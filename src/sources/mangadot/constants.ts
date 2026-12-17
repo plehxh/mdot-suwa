@@ -52,6 +52,7 @@ export const LANGUAGE_BCP47_MAP: Record<string, string> = {
 };
 
 export const SORT_OPTIONS: LabeledOption[] = [
+  { id: "relevance", title: "Relevance" },
   { id: "latest", title: "Latest" },
   { id: "tracked", title: "Most Tracked" },
   { id: "views", title: "Most Viewed" },

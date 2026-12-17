@@ -111,7 +111,7 @@ export default class MangaDotSource implements Delegate {
   static info: SourceInfo = {
     id: "all.mangadot.net",
     name: "MangaDot",
-    version: 1.5,
+    version: 1.6,
     website: BASE_URL,
     thumbnail: "mangadot.png",
     rating: ContentRating.SUGGESTIVE,
@@ -884,13 +884,21 @@ export default class MangaDotSource implements Delegate {
     settings: SourceSettings,
     hideAdult: boolean,
   ): Record<string, Primitive> {
+    const query = request.query?.trim();
+    const requestedSort = request.sort?.key;
+    const sortBy =
+      requestedSort && !(requestedSort === "relevance" && !query)
+        ? requestedSort
+        : query
+          ? "relevance"
+          : "latest";
+
     const params: Record<string, Primitive> = {
-      sortBy: request.sort?.key || "latest",
+      sortBy,
       sortOrder: request.sort?.ascending ? "asc" : "desc",
       limit: PAGE_LIMIT,
     };
 
-    const query = request.query?.trim();
     if (query) {
       params.search = query;
     }
@@ -927,7 +935,7 @@ export default class MangaDotSource implements Delegate {
     const volumesChoice =
       typeof filters.volumes === "string" && filters.volumes
         ? filters.volumes
-        : settings.defaultVolumesFilter !== "any"
+        : !query && settings.defaultVolumesFilter !== "any"
           ? settings.defaultVolumesFilter
           : undefined;
     if (volumesChoice === "with") {
