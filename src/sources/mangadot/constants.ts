@@ -132,6 +132,14 @@ export const LIBRARY_FILTER_OPTIONS: LabeledOption[] = [
   { id: "out", title: "Not in Library" },
 ];
 
+export const BOOKMARK_STATUS_OPTIONS: LabeledOption[] = [
+  { id: "reading", title: "Reading" },
+  { id: "planning", title: "Planning" },
+  { id: "completed", title: "Completed" },
+  { id: "paused", title: "Paused" },
+  { id: "dropped", title: "Dropped" },
+];
+
 export const MIN_RATING_OPTIONS: LabeledOption[] = [
   { id: "5", title: "5+" },
   { id: "6", title: "6+" },

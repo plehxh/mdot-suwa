@@ -25,7 +25,9 @@ import {
   type PagedItemList,
   type PopulatedForm,
   type Primitive,
+  type SearchOptions,
   type SearchRequest,
+  type SearchScopes,
   type SortOptions,
   type SourceConfiguration,
   type SourceFeed,
@@ -47,6 +49,7 @@ import {
 import {
   ADULT_GENRES,
   BASE_URL,
+  BOOKMARK_STATUS_OPTIONS,
   CONTENT_RATING_OPTIONS,
   GENRE_NAMES,
   HOME_RANGE_LABELS,
@@ -108,7 +111,7 @@ export default class MangaDotSource implements Delegate {
   static info: SourceInfo = {
     id: "all.mangadot.net",
     name: "MangaDot",
-    version: 1.4,
+    version: 1.5,
     website: BASE_URL,
     thumbnail: "mangadot.png",
     rating: ContentRating.SUGGESTIVE,
@@ -306,6 +309,7 @@ export default class MangaDotSource implements Delegate {
           title: "Bookmark Updates",
           style: PageSectionStyle.DEFAULT,
           items: bookmarkItems,
+          destination: ItemListDestination({ key: "bookmarks" }, "Bookmarks"),
         });
       }
 
@@ -405,40 +409,52 @@ export default class MangaDotSource implements Delegate {
   }
 
   async getHomePage(): Promise<HomePage> {
-    return {
-      feeds: [
-        {
-          id: "home",
-          title: "Home",
-          content: { page: "home" },
-        },
-        {
-          id: "latest",
-          title: "Latest",
-          content: { list: { key: "latest_updates" } },
-        },
-        {
-          id: "has_volumes",
-          title: "Has Volumes",
-          content: { list: { key: "has_volumes" } },
-        },
-        {
-          id: "completed",
-          title: "Completed",
-          content: { list: { key: "completed" } },
-        },
-        {
-          id: "longstrip",
-          title: "Long Strip",
-          content: { list: { key: "longstrip" } },
-        },
-        {
-          id: "oneshots",
-          title: "One Shots",
-          content: { list: { key: "oneshots" } },
-        },
-      ],
-    };
+    const user = await this.getSessionUser();
+    const feeds: HomePage["feeds"] = [
+      {
+        id: "home",
+        title: "Home",
+        content: { page: "home" },
+      },
+    ];
+
+    if (user) {
+      feeds.push({
+        id: "bookmarks",
+        title: "Bookmarks",
+        content: { list: { key: "bookmarks" } },
+      });
+    }
+
+    feeds.push(
+      {
+        id: "latest",
+        title: "Latest",
+        content: { list: { key: "latest_updates" } },
+      },
+      {
+        id: "has_volumes",
+        title: "Has Volumes",
+        content: { list: { key: "has_volumes" } },
+      },
+      {
+        id: "completed",
+        title: "Completed",
+        content: { list: { key: "completed" } },
+      },
+      {
+        id: "longstrip",
+        title: "Long Strip",
+        content: { list: { key: "longstrip" } },
+      },
+      {
+        id: "oneshots",
+        title: "One Shots",
+        content: { list: { key: "oneshots" } },
+      },
+    );
+
+    return { feeds };
   }
 
   async getItemPage(key: string, page: number): Promise<ItemPageResponse> {
@@ -712,6 +728,10 @@ export default class MangaDotSource implements Delegate {
     };
 
     switch (request.key) {
+      case "bookmarks":
+        searchRequest.sort ??= { key: "latest", ascending: false };
+        searchRequest.filters = { library: "in" };
+        break;
       case "most_tracked":
         searchRequest.sort ??= { key: "tracked", ascending: false };
         break;
@@ -744,6 +764,50 @@ export default class MangaDotSource implements Delegate {
     return {
       options: SORT_OPTIONS,
     };
+  }
+
+  async getSearchScopes(): Promise<SearchScopes> {
+    const user = await this.getSessionUser();
+    return {
+      defaultScopeId: "series",
+      scopes: [
+        { id: "series", title: "Series" },
+        {
+          id: "bookmarks",
+          title: "Bookmarks",
+          setupState: user
+            ? { ready: true }
+            : {
+                ready: false,
+                message:
+                  "Sign in to MangaDot in Settings to browse your bookmarks.",
+              },
+        },
+      ],
+    };
+  }
+
+  async getSearchOptions(scopeId: string): Promise<SearchOptions> {
+    const [filters, sortOptions] = await Promise.all([
+      this.getSearchFilters(),
+      this.getSortOptions(),
+    ]);
+
+    if (scopeId === "bookmarks") {
+      const bookmarkStatusFilter = filters.find(
+        (filter) => filter.id === "bookmark_status",
+      );
+      const rest = filters.filter(
+        (filter) =>
+          filter.id !== "library" && filter.id !== "bookmark_status",
+      );
+      return {
+        filters: bookmarkStatusFilter ? [bookmarkStatusFilter, ...rest] : rest,
+        sortOptions,
+      };
+    }
+
+    return { filters, sortOptions };
   }
 
   async getSearchFilters(): Promise<SearchFilter[]> {
@@ -787,6 +851,12 @@ export default class MangaDotSource implements Delegate {
         "MangaDot Library",
         PickerFilter(LIBRARY_FILTER_OPTIONS),
         "Requires signing in to MangaDot",
+      ),
+      SearchFilter(
+        "bookmark_status",
+        "Bookmark Status",
+        PickerFilter(BOOKMARK_STATUS_OPTIONS),
+        "Filter your MangaDot bookmarks by reading status",
       ),
       SearchFilter(
         "lang",
@@ -872,7 +942,13 @@ export default class MangaDotSource implements Delegate {
       params.has_scanlator = "0";
     }
 
-    if (filters.library === "in" || filters.library === "out") {
+    const wantsBookmarks =
+      request.scopeId === "bookmarks" ||
+      (typeof filters.bookmark_status === "string" &&
+        filters.bookmark_status.length > 0);
+    if (wantsBookmarks) {
+      params.library = "in";
+    } else if (filters.library === "in" || filters.library === "out") {
       params.library = filters.library;
     }
 
@@ -918,11 +994,26 @@ export default class MangaDotSource implements Delegate {
     request: SearchRequest,
     page: number,
   ): Promise<PagedItemList> {
+    if (request.scopeId === "bookmarks") {
+      const user = await this.getSessionUser();
+      if (!user) {
+        throw new Error(
+          "Sign in to MangaDot in Settings to browse your bookmarks.",
+        );
+      }
+    }
+
     const settings = await readSettings();
     const [hideAdult, statusMap] = await Promise.all([
       this.shouldHideAdult(settings),
       this.getStatusMap(),
     ]);
+
+    const filters = (request.filters ?? {}) as Record<string, unknown>;
+    const targetBookmarkStatus =
+      typeof filters.bookmark_status === "string" && filters.bookmark_status
+        ? parseTrackStatus(filters.bookmark_status)
+        : undefined;
 
     const params = this.buildSearchParams(request, settings, hideAdult);
     const fingerprint = JSON.stringify(params);
@@ -942,21 +1033,29 @@ export default class MangaDotSource implements Delegate {
       this.storeCursor(`${fingerprint}::${page + 1}`, nextCursor);
     }
 
-    const items = this.applyStatusBadges(
+    let items = this.applyStatusBadges(
       (data.manga_list ?? [])
         .map((entry) => parseMangaItem(entry, settings.titleLanguage))
         .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE),
       statusMap,
     );
 
+    if (targetBookmarkStatus !== undefined) {
+      items = items.filter((item) => item.trackStatus === targetBookmarkStatus);
+    }
+
     const totalPages = data.pagination?.total_pages ?? page;
     const isLastPage =
-      items.length === 0 || (!nextCursor && page >= totalPages);
+      (data.manga_list ?? []).length === 0 ||
+      (!nextCursor && page >= totalPages);
 
     return {
       items,
       isLastPage,
-      total: data.pagination?.total_results,
+      total:
+        targetBookmarkStatus === undefined
+          ? data.pagination?.total_results
+          : undefined,
     };
   }
 

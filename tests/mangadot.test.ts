@@ -625,6 +625,32 @@ describe("MangaDotSource", () => {
     );
     expect(filteringSection?.footer).toContain("bypassed");
 
+    // Signed-in Home includes Bookmarks tab and Search Scopes marks Bookmarks ready
+    const homeSignedIn = await validated.getHomePage!();
+    expect(homeSignedIn.feeds[1].id).toBe("bookmarks");
+
+    const scopes = await validated.getSearchScopes!();
+    expect(scopes.defaultScopeId).toBe("series");
+    expect(scopes.scopes[1]).toMatchObject({
+      id: "bookmarks",
+      setupState: { ready: true },
+    });
+
+    const bookmarkOptions = await validated.getSearchOptions!("bookmarks");
+    expect(bookmarkOptions.filters?.[0].id).toBe("bookmark_status");
+    expect(bookmarkOptions.filters?.some((f) => f.id === "library")).toBe(false);
+
+    const readingBookmarks = await validated.getSearchResults(
+      { scopeId: "bookmarks", filters: { bookmark_status: "reading" } },
+      1,
+    );
+    expect(readingBookmarks.items).toHaveLength(1);
+    expect(readingBookmarks.items[0].id).toBe("2688");
+    expect(readingBookmarks.items[0].trackStatus).toBe(TrackStatus.READING);
+
+    const bookmarksList = await validated.getItemList({ key: "bookmarks" }, 1);
+    expect(bookmarksList.items.length).toBeGreaterThan(0);
+
     const search = await validated.getSearchResults(
       { filters: { library: "in" } },
       1,
