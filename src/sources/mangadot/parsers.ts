@@ -214,11 +214,12 @@ export function parseMangaItem(
     parts.push(`★ ${summary.avg_rating.toFixed(1)}`);
   }
 
+  const mangaId = summary.id ?? summary.manga_id;
   const item: Item = {
-    id: String(summary.id),
+    id: String(mangaId),
     title: pickTitle(summary, titleLanguage),
     rating: parseRating(summary),
-    webUrl: `${BASE_URL}/manga/${summary.id}`,
+    webUrl: `${BASE_URL}/manga/${mangaId}`,
   };
 
   if (coverImage) item.coverImage = coverImage;

@@ -1075,6 +1075,91 @@ describe("MangaDotSource", () => {
     });
   });
 
+  it("adds Following Reads, full For You item list, and resolves chapter/volume URLs", async () => {
+    const { raw, validated } = createSource(true);
+    const getSpy = vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
+      if (url.includes("/api/auth/get-session")) {
+        return makeResponse({
+          session: { id: "s1", userId: "u1" },
+          user: { id: "u1", username: "plehh" },
+        }) as any;
+      }
+      if (url.includes("/api/lists/status-map")) {
+        return makeResponse({ statuses: { "2688": "reading" } }) as any;
+      }
+      if (url.includes("/_root.data")) {
+        return makeResponse([
+          { _1: 2 },
+          "pages/HomePage",
+          { _3: 4 },
+          "data",
+          { _5: 6, _7: 8 },
+          "authenticated",
+          true,
+          "rows",
+          { _9: 10 },
+          "forYou",
+          { _11: [12] },
+          "items",
+          { _13: 14, _15: 16, _17: 18 },
+          "id",
+          2688,
+          "title",
+          "On the Balcony Again Today",
+          "photo",
+          "/uploads/balcony.webp",
+        ]) as any;
+      }
+      if (url.includes("/api/discovery/following-reads")) {
+        return makeResponse({
+          items: [
+            {
+              manga_id: 2688,
+              title: "On the Balcony Again Today",
+              photo: "/uploads/balcony.webp",
+              content_rating: "safe",
+            },
+          ],
+        }) as any;
+      }
+      if (url.includes("/api/manga/for-you")) {
+        return makeResponse({ items: SAMPLE_SEARCH_RESPONSE.manga_list }) as any;
+      }
+      if (url.includes("/api/chapters/9001/images")) {
+        return makeResponse({ manga: { id: 2688 }, images: [] }) as any;
+      }
+      if (url.includes("/api/uploads/3578102/images")) {
+        return makeResponse({ manga: { id: 2688 }, images: [] }) as any;
+      }
+      return makeResponse(SAMPLE_SEARCH_RESPONSE) as any;
+    });
+
+    const home = await validated.getItemPage!("home", 1);
+    const forYouSection = home.sections.find((s) => s.id === "for_you");
+    const followingSection = home.sections.find((s) => s.id === "following_reads");
+    expect(forYouSection?.destination).toBeDefined();
+    expect(followingSection?.items).toHaveLength(1);
+    expect(followingSection?.items?.[0].id).toBe("2688");
+    expect(followingSection?.items?.[0].trackStatus).toBe(TrackStatus.READING);
+
+    const forYouList = await validated.getItemList({ key: "for_you" }, 1);
+    expect(forYouList.items).toHaveLength(1); // Safe Mode filters adult entry
+    expect(forYouList.isLastPage).toBe(true);
+    expect(getSpy).toHaveBeenCalledWith("/api/manga/for-you", {
+      params: { limit: 100, adult: "0" },
+    });
+
+    const chDest = await validated.handleURL!(
+      "https://mangadot.net/chapter/9001?source=imported",
+    );
+    expect(chDest).toEqual({ content: { props: "2688", title: null } });
+
+    const volDest = await validated.handleURL!(
+      "https://mangadot.net/volume/3578102",
+    );
+    expect(volDest).toEqual({ content: { props: "2688", title: null } });
+  });
+
   it("parses real captured HAR payloads when local test HAR is present", async () => {
     const harPath = path.resolve(process.cwd(), "test/mangadot.net.har");
     if (!fs.existsSync(harPath)) return;

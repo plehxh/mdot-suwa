@@ -94,6 +94,7 @@ import type {
   ChapterRow,
   HomePageLoaderData,
   MangaDetailLoaderData,
+  MangaItemsResponse,
   SearchResponse,
   SectionResponse,
   StatusMapResponse,
@@ -276,18 +277,41 @@ export default class MangaDotSource implements Delegate {
     });
   }
 
+  private async fetchFollowingReads(
+    settings: SourceSettings,
+    hideAdult: boolean,
+    statusMap: Map<string, TrackStatus>,
+  ): Promise<Item[]> {
+    try {
+      const data = await this.fetchJson<MangaItemsResponse>(
+        "/api/discovery/following-reads",
+        { limit: 30 },
+      );
+      const items = (data.items ?? [])
+        .filter((entry) => entry.id != null || entry.manga_id != null)
+        .map((entry) => parseMangaItem(entry, settings.titleLanguage))
+        .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
+      return this.applyStatusBadges(items, statusMap);
+    } catch {
+      return [];
+    }
+  }
+
   private async fetchAccountHomeSections(
     settings: SourceSettings,
     hideAdult: boolean,
     statusMap: Map<string, TrackStatus>,
   ): Promise<ItemPageResponse["sections"]> {
     try {
-      const decoded = await this.fetchTurboRoute<{
-        "pages/HomePage"?: { data?: HomePageLoaderData };
-      }>("/_root.data", {
-        adult: hideAdult ? "0" : "both",
-        _routes: "pages/HomePage",
-      });
+      const [decoded, followingItems] = await Promise.all([
+        this.fetchTurboRoute<{
+          "pages/HomePage"?: { data?: HomePageLoaderData };
+        }>("/_root.data", {
+          adult: hideAdult ? "0" : "both",
+          _routes: "pages/HomePage",
+        }),
+        this.fetchFollowingReads(settings, hideAdult, statusMap),
+      ]);
 
       const accountRows = extractAccountHomeRows(
         decoded["pages/HomePage"]?.data,
@@ -337,6 +361,17 @@ export default class MangaDotSource implements Delegate {
           subtitle: "Recommended based on your account",
           style: PageSectionStyle.DEFAULT,
           items: forYouItems,
+          destination: ItemListDestination({ key: "for_you" }, "For You"),
+        });
+      }
+
+      if (followingItems.length > 0) {
+        sections.push({
+          id: "following_reads",
+          title: "Following Reads",
+          subtitle: "What people you follow are reading",
+          style: PageSectionStyle.DEFAULT,
+          items: followingItems,
         });
       }
 
@@ -747,6 +782,29 @@ export default class MangaDotSource implements Delegate {
     request: ItemListRequest,
     page: number,
   ): Promise<PagedItemList> {
+    if (request.key === "for_you") {
+      const settings = await readSettings();
+      const [hideAdult, statusMap] = await Promise.all([
+        this.shouldHideAdult(settings),
+        this.getStatusMap(),
+      ]);
+      const data = await this.fetchJson<MangaItemsResponse>(
+        "/api/manga/for-you",
+        {
+          limit: 100,
+          adult: hideAdult ? "0" : "both",
+        },
+      );
+      const items = this.applyStatusBadges(
+        (data.items ?? [])
+          .filter((entry) => entry.id != null || entry.manga_id != null)
+          .map((entry) => parseMangaItem(entry, settings.titleLanguage))
+          .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE),
+        statusMap,
+      );
+      return { items, isLastPage: true };
+    }
+
     const searchRequest: SearchRequest = {
       sort: request.sort,
       filters: {},
@@ -1417,8 +1475,35 @@ export default class MangaDotSource implements Delegate {
   }
 
   async handleURL(url: string): Promise<Destination | null> {
-    const match = url.match(/mangadot\.net\/manga\/(\d+)/i);
-    if (!match) return null;
-    return ContentDestination(match[1]);
+    const mangaMatch = url.match(/mangadot\.net\/manga\/(\d+)/i);
+    if (mangaMatch) {
+      return ContentDestination(mangaMatch[1]);
+    }
+
+    const releaseMatch = url.match(
+      /mangadot\.net\/(chapter|volume)\/(\d+)/i,
+    );
+    if (!releaseMatch) return null;
+
+    const kind = releaseMatch[1].toLowerCase();
+    const uploadId = releaseMatch[2];
+    let source = "user";
+    if (kind === "chapter") {
+      const sourceMatch = url.match(/[?&]source=([^&#]+)/i);
+      if (sourceMatch) {
+        source = decodeURIComponent(sourceMatch[1]);
+      }
+    }
+
+    const segment = source === "user" ? "uploads" : "chapters";
+    try {
+      const data = await this.fetchJson<UploadImagesResponse>(
+        `/api/${segment}/${uploadId}/images`,
+      );
+      const mangaId = data.manga?.id;
+      return mangaId ? ContentDestination(String(mangaId)) : null;
+    } catch {
+      return null;
+    }
   }
 }

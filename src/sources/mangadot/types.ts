@@ -1,5 +1,6 @@
 export interface MangaSummary {
   id: number;
+  manga_id?: number;
   title: string;
   title_romanized?: string | null;
   title_native?: string | null;
@@ -235,4 +236,8 @@ export interface UploadImagesResponse {
     id?: number;
   };
   images: UploadImage[];
+}
+
+export interface MangaItemsResponse {
+  items?: MangaSummary[];
 }
