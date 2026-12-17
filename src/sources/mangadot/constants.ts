@@ -166,9 +166,6 @@ export const DEMOGRAPHIC_OPTIONS: LabeledOption[] = DEMOGRAPHIC_NAMES.map(
   (name) => ({ id: name, title: name }),
 );
 
-export const DEFAULT_PREFERRED_SCANLATORS =
-  "VIZ Media, MANGA Plus, MangaPlus, Official, WebToon, Tapas, Kodansha USA, Kodansha Comics, Seven Seas Entertainment, MangaDex, K Manga, Lezhin, Manga UP, Emaqi, INKR, Kadokawa, MangaPlaza, Comikey";
-
 export const MIN_CHAPTERS_OPTIONS: LabeledOption[] = [
   { id: "10", title: "10+" },
   { id: "25", title: "25+" },
