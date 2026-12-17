@@ -109,7 +109,9 @@ interface IncludeExcludeValue {
 
 const MAX_CURSOR_CACHE_SIZE = 100;
 const MAX_PAGE_COUNT_CACHE_SIZE = 500;
-const ACCOUNT_CACHE_TTL_MS = 60_000;
+const MAX_DETAIL_CACHE_SIZE = 20;
+const ACCOUNT_CACHE_TTL_MS = 5 * 60_000;
+const DETAIL_CACHE_TTL_MS = 15_000;
 
 export default class MangaDotSource implements Delegate {
   static info: SourceInfo = {
@@ -134,11 +136,20 @@ export default class MangaDotSource implements Delegate {
   private searchCursors = new Map<string, string>();
   private chapterPageCounts = new Map<number, number>();
   private completedUploads = new Set<number>();
+  private settingsCache: SourceSettings | null = null;
+  private settingsInFlight: Promise<SourceSettings> | null = null;
   private sessionCache: { user: SessionUser | null; at: number } | null = null;
+  private sessionInFlight: Promise<SessionUser | null> | null = null;
   private statusMapCache: {
     map: Map<string, TrackStatus>;
     at: number;
   } | null = null;
+  private statusMapInFlight: Promise<Map<string, TrackStatus>> | null = null;
+  private detailCache = new Map<
+    string,
+    { data: MangaDetailLoaderData; at: number }
+  >();
+  private detailInFlight = new Map<string, Promise<MangaDetailLoaderData>>();
 
   getConfiguration(): SourceConfiguration {
     return {
@@ -150,8 +161,35 @@ export default class MangaDotSource implements Delegate {
 
   private invalidateAccountCaches(): void {
     this.sessionCache = null;
+    this.sessionInFlight = null;
     this.statusMapCache = null;
+    this.statusMapInFlight = null;
+    this.detailCache.clear();
+    this.detailInFlight.clear();
     this.searchCursors.clear();
+  }
+
+  private async getSettings(forceRefresh = false): Promise<SourceSettings> {
+    if (!forceRefresh && this.settingsCache) {
+      return this.settingsCache;
+    }
+    if (!forceRefresh && this.settingsInFlight) {
+      return this.settingsInFlight;
+    }
+
+    const request = readSettings()
+      .then((settings) => {
+        this.settingsCache = settings;
+        return settings;
+      })
+      .finally(() => {
+        if (this.settingsInFlight === request) {
+          this.settingsInFlight = null;
+        }
+      });
+
+    this.settingsInFlight = request;
+    return request;
   }
 
   private async isSafeModeEnabled(): Promise<boolean> {
@@ -222,21 +260,33 @@ export default class MangaDotSource implements Delegate {
     ) {
       return this.sessionCache.user;
     }
+    if (!forceRefresh && this.sessionInFlight) {
+      return this.sessionInFlight;
+    }
 
-    try {
-      const response = await this.client.get("/api/auth/get-session");
-      if (!response.ok) {
-        this.sessionCache = { user: null, at: now };
+    const request = (async (): Promise<SessionUser | null> => {
+      try {
+        const response = await this.client.get("/api/auth/get-session");
+        if (!response.ok) {
+          this.sessionCache = { user: null, at: Date.now() };
+          return null;
+        }
+        const payload = (await response.json()) as AuthSessionResponse;
+        const user = extractSessionUser(payload);
+        this.sessionCache = { user, at: Date.now() };
+        return user;
+      } catch {
+        this.sessionCache = { user: null, at: Date.now() };
         return null;
       }
-      const payload = (await response.json()) as AuthSessionResponse;
-      const user = extractSessionUser(payload);
-      this.sessionCache = { user, at: now };
-      return user;
-    } catch {
-      this.sessionCache = { user: null, at: now };
-      return null;
-    }
+    })().finally(() => {
+      if (this.sessionInFlight === request) {
+        this.sessionInFlight = null;
+      }
+    });
+
+    this.sessionInFlight = request;
+    return request;
   }
 
   private async getStatusMap(): Promise<Map<string, TrackStatus>> {
@@ -250,17 +300,29 @@ export default class MangaDotSource implements Delegate {
     ) {
       return this.statusMapCache.map;
     }
-
-    try {
-      const response = await this.client.get("/api/lists/status-map");
-      if (!response.ok) return new Map();
-      const payload = (await response.json()) as StatusMapResponse;
-      const map = buildStatusMap(payload);
-      this.statusMapCache = { map, at: now };
-      return map;
-    } catch {
-      return new Map();
+    if (this.statusMapInFlight) {
+      return this.statusMapInFlight;
     }
+
+    const request = (async (): Promise<Map<string, TrackStatus>> => {
+      try {
+        const response = await this.client.get("/api/lists/status-map");
+        if (!response.ok) return new Map();
+        const payload = (await response.json()) as StatusMapResponse;
+        const map = buildStatusMap(payload);
+        this.statusMapCache = { map, at: Date.now() };
+        return map;
+      } catch {
+        return new Map();
+      }
+    })().finally(() => {
+      if (this.statusMapInFlight === request) {
+        this.statusMapInFlight = null;
+      }
+    });
+
+    this.statusMapInFlight = request;
+    return request;
   }
 
   private applyStatusBadges(
@@ -520,7 +582,7 @@ export default class MangaDotSource implements Delegate {
       return { sections: [], isLastPage: true };
     }
 
-    const settings = await readSettings();
+    const settings = await this.getSettings();
     const originFilter = this.buildBrowseOriginFilter(settings.homeTypes);
     const browseRequest: SearchRequest = {
       sort: { key: "latest", ascending: false },
@@ -654,7 +716,7 @@ export default class MangaDotSource implements Delegate {
     sectionKey: string,
     _pageKey: string,
   ): Promise<Item[]> {
-    const settings = await readSettings();
+    const settings = await this.getSettings();
     const [hideAdult, statusMap] = await Promise.all([
       this.shouldHideAdult(settings),
       this.getStatusMap(),
@@ -781,7 +843,7 @@ export default class MangaDotSource implements Delegate {
     page: number,
   ): Promise<PagedItemList> {
     if (request.key === "for_you") {
-      const settings = await readSettings();
+      const settings = await this.getSettings();
       const [hideAdult, statusMap] = await Promise.all([
         this.shouldHideAdult(settings),
         this.getStatusMap(),
@@ -892,7 +954,7 @@ export default class MangaDotSource implements Delegate {
   }
 
   async getSearchFilters(): Promise<SearchFilter[]> {
-    const settings = await readSettings();
+    const settings = await this.getSettings();
     const hideAdult = await this.shouldHideAdult(settings);
 
     const genreOptions = GENRE_NAMES.filter(
@@ -1110,7 +1172,7 @@ export default class MangaDotSource implements Delegate {
       }
     }
 
-    const settings = await readSettings();
+    const settings = await this.getSettings();
     const [hideAdult, statusMap] = await Promise.all([
       this.shouldHideAdult(settings),
       this.getStatusMap(),
@@ -1169,21 +1231,48 @@ export default class MangaDotSource implements Delegate {
   private async fetchMangaLoaderData(
     contentId: string,
   ): Promise<MangaDetailLoaderData> {
-    const decoded = await this.fetchTurboRoute<{
-      "pages/MangaDetailPage"?: { data?: MangaDetailLoaderData };
-    }>(`/manga/${contentId}.data`, {
-      _routes: "pages/MangaDetailPage",
+    const cached = this.detailCache.get(contentId);
+    if (cached && Date.now() - cached.at < DETAIL_CACHE_TTL_MS) {
+      return cached.data;
+    }
+
+    const inFlight = this.detailInFlight.get(contentId);
+    if (inFlight) {
+      return inFlight;
+    }
+
+    const request = (async (): Promise<MangaDetailLoaderData> => {
+      const decoded = await this.fetchTurboRoute<{
+        "pages/MangaDetailPage"?: { data?: MangaDetailLoaderData };
+      }>(`/manga/${contentId}.data`, {
+        _routes: "pages/MangaDetailPage",
+      });
+
+      const loaderData = decoded["pages/MangaDetailPage"]?.data;
+      if (!loaderData) {
+        throw new Error(
+          `Unable to read MangaDot details for series ${contentId}.`,
+        );
+      }
+
+      if (this.detailCache.size >= MAX_DETAIL_CACHE_SIZE) {
+        const oldest = this.detailCache.keys().next().value;
+        if (oldest !== undefined) this.detailCache.delete(oldest);
+      }
+      this.detailCache.set(contentId, { data: loaderData, at: Date.now() });
+      return loaderData;
+    })().finally(() => {
+      if (this.detailInFlight.get(contentId) === request) {
+        this.detailInFlight.delete(contentId);
+      }
     });
 
-    const loaderData = decoded["pages/MangaDetailPage"]?.data;
-    if (!loaderData) {
-      throw new Error(`Unable to read MangaDot details for series ${contentId}.`);
-    }
-    return loaderData;
+    this.detailInFlight.set(contentId, request);
+    return request;
   }
 
   async getContent(contentId: string): Promise<Content> {
-    const settings = await readSettings();
+    const settings = await this.getSettings();
     const [hideAdult, loaderData] = await Promise.all([
       this.shouldHideAdult(settings),
       this.fetchMangaLoaderData(contentId),
@@ -1238,7 +1327,7 @@ export default class MangaDotSource implements Delegate {
   }
 
   async getChapters(contentId: string): Promise<Chapter[]> {
-    const settings = await readSettings();
+    const settings = await this.getSettings();
     const { releaseMode, volumeFallback, chapterLanguages } = settings;
 
     if (releaseMode === "chapters") {
@@ -1318,7 +1407,7 @@ export default class MangaDotSource implements Delegate {
     isRead: boolean,
   ): Promise<void> {
     const [settings, user] = await Promise.all([
-      readSettings(),
+      this.getSettings(),
       this.getSessionUser(),
     ]);
     if (!user || !settings.syncReadingProgress) return;
@@ -1336,6 +1425,7 @@ export default class MangaDotSource implements Delegate {
         numbers,
         read: isRead,
       });
+      this.detailCache.delete(id);
     } catch {
       // Never interrupt reading on sync failure.
     }
@@ -1347,7 +1437,7 @@ export default class MangaDotSource implements Delegate {
     page: number,
   ): Promise<void> {
     const [settings, user] = await Promise.all([
-      readSettings(),
+      this.getSettings(),
       this.getSessionUser(),
     ]);
     if (!user || !settings.syncReadingProgress) return;
@@ -1381,6 +1471,7 @@ export default class MangaDotSource implements Delegate {
 
     try {
       await this.client.post("/api/progress", payload);
+      this.detailCache.delete(contentId);
     } catch {
       // Never interrupt reading on sync failure.
     }
@@ -1394,7 +1485,7 @@ export default class MangaDotSource implements Delegate {
     if (progression < 0.95) return;
 
     const [settings, user] = await Promise.all([
-      readSettings(),
+      this.getSettings(),
       this.getSessionUser(),
     ]);
     if (!user || !settings.syncReadingProgress) return;
@@ -1421,6 +1512,7 @@ export default class MangaDotSource implements Delegate {
 
     try {
       await this.client.post("/api/progress", payload);
+      this.detailCache.delete(contentId);
     } catch {
       // Never interrupt reading on sync failure.
     }
@@ -1428,7 +1520,7 @@ export default class MangaDotSource implements Delegate {
 
   async getSettingsPage(): Promise<UIForm> {
     const [settings, user] = await Promise.all([
-      readSettings(),
+      this.getSettings(true),
       this.getSessionUser(true),
     ]);
     return buildSettingsForm(settings, user);
@@ -1436,6 +1528,8 @@ export default class MangaDotSource implements Delegate {
 
   async onFormSubmitted(_id: string, data: PopulatedForm): Promise<void> {
     await saveSettings(data);
+    this.settingsCache = null;
+    this.settingsInFlight = null;
     this.invalidateAccountCaches();
   }
 

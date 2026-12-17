@@ -1093,6 +1093,44 @@ describe("MangaDotSource", () => {
     expect(volDest).toEqual({ content: { props: "2688", title: null } });
   });
 
+  it("deduplicates in-flight session, status-map, and manga detail requests", async () => {
+    const { raw, validated } = createSource(true);
+    const getSpy = vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
+      if (url.includes("/api/auth/get-session")) {
+        return makeResponse({
+          session: { id: "s1", userId: "u1" },
+          user: { id: "u1", username: "plehh" },
+        }) as any;
+      }
+      if (url.includes("/api/lists/status-map")) {
+        return makeResponse({ statuses: { "47": "reading" } }) as any;
+      }
+      if (url.includes("/manga/47.data")) {
+        return makeResponse(SAMPLE_DETAIL_TURBO) as any;
+      }
+      return makeResponse(SAMPLE_SEARCH_RESPONSE) as any;
+    });
+
+    await Promise.all([
+      validated.getSearchResults({}, 1),
+      validated.getSearchResults({ query: "test" }, 1),
+    ]);
+    expect(
+      getSpy.mock.calls.filter(([u]) => u === "/api/auth/get-session"),
+    ).toHaveLength(1);
+    expect(
+      getSpy.mock.calls.filter(([u]) => u === "/api/lists/status-map"),
+    ).toHaveLength(1);
+
+    await Promise.all([
+      validated.getContent("47"),
+      validated.getContentProgress!("47"),
+    ]);
+    expect(
+      getSpy.mock.calls.filter(([u]) => u === "/manga/47.data"),
+    ).toHaveLength(1);
+  });
+
   it("parses real captured HAR payloads when local test HAR is present", async () => {
     const harPath = path.resolve(process.cwd(), "test/mangadot.net.har");
     if (!fs.existsSync(harPath)) return;
