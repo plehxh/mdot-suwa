@@ -971,6 +971,73 @@ describe("MangaDotSource", () => {
     });
   });
 
+  it("deduplicates chapters by preferred scanlator without touching volumes", async () => {
+    const { raw, validated } = createSource(true);
+    const duplicateChapters = [
+      {
+        id: 101,
+        chapter_number: 5,
+        language: "en",
+        group_name: "Fan Group A",
+        groups: [{ id: 1, name: "Fan Group A" }],
+        date_added: "2026-12-17 12:00:00+00",
+        page_count: 20,
+        source: "user",
+      },
+      {
+        id: 102,
+        chapter_number: 5,
+        language: "en",
+        group_name: "VIZ Media",
+        groups: [{ id: 2, name: "VIZ Media" }],
+        date_added: "2026-12-16 12:00:00+00",
+        page_count: 20,
+        source: "user",
+      },
+      {
+        id: 103,
+        chapter_number: 4,
+        language: "en",
+        group_name: "Other Scans",
+        groups: [{ id: 3, name: "Other Scans" }],
+        date_added: "2026-12-17 10:00:00+00",
+        page_count: 19,
+        source: "user",
+      },
+      {
+        id: 104,
+        chapter_number: 4,
+        language: "en",
+        group_name: "Older Scans",
+        groups: [{ id: 4, name: "Older Scans" }],
+        date_added: "2026-12-15 10:00:00+00",
+        page_count: 19,
+        source: "user",
+      },
+    ];
+    vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
+      if (url.includes("/volumes")) return makeResponse(SAMPLE_VOLUMES) as any;
+      if (url.includes("/chapters/list")) return makeResponse(duplicateChapters) as any;
+      return makeResponse({}) as any;
+    });
+
+    // Disabled by default: keeps all versions
+    const rawList = await validated.getChapters!("2688");
+    expect(rawList.filter((c) => c.id.startsWith("ch:"))).toHaveLength(4);
+
+    // Enabled: picks VIZ Media over newer Fan Group A, falls back to newest for Ch. 4, keeps all volumes
+    await validated.onFormSubmitted!("settings", {
+      deduplicate_chapters: true,
+      preferred_scanlators: "VIZ Media, MANGA Plus",
+    });
+    const deduped = await validated.getChapters!("2688");
+    expect(deduped.filter((c) => c.id.startsWith("vol:"))).toHaveLength(2);
+    expect(deduped.filter((c) => c.id.startsWith("ch:")).map((c) => c.id)).toEqual([
+      "ch:102",
+      "ch:103",
+    ]);
+  });
+
   it("parses real captured HAR payloads when local test HAR is present", async () => {
     const harPath = path.resolve(process.cwd(), "test/mangadot.net.har");
     if (!fs.existsSync(harPath)) return;

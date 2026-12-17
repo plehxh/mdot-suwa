@@ -15,6 +15,7 @@ import {
 import type { SessionUser } from "./account.js";
 import {
   BASE_URL,
+  DEFAULT_PREFERRED_SCANLATORS,
   GENRE_NAMES,
   HOME_TYPE_OPTIONS,
   LANGUAGE_OPTIONS,
@@ -32,6 +33,8 @@ export interface SourceSettings {
   volumeFallback: boolean;
   chapterLanguages: string[];
   showPageCount: boolean;
+  deduplicateChapters: boolean;
+  preferredScanlators: string;
   titleLanguage: TitleLanguage;
   adultMode: AdultMode;
   hiddenGenres: string[];
@@ -49,6 +52,8 @@ export const SETTING_KEYS = {
   volumeFallback: "volume_fallback",
   chapterLanguages: "chapter_languages",
   showPageCount: "show_page_count",
+  deduplicateChapters: "deduplicate_chapters",
+  preferredScanlators: "preferred_scanlators",
   titleLanguage: "title_language",
   adultMode: "adult_mode",
   hiddenGenres: "hidden_genres",
@@ -68,6 +73,8 @@ export const DEFAULT_SETTINGS: SourceSettings = {
   volumeFallback: true,
   chapterLanguages: ["en"],
   showPageCount: true,
+  deduplicateChapters: false,
+  preferredScanlators: DEFAULT_PREFERRED_SCANLATORS,
   titleLanguage: "en",
   adultMode: "follow",
   hiddenGenres: [],
@@ -133,6 +140,8 @@ export async function readSettings(): Promise<SourceSettings> {
     volumeFallback,
     chapterLanguages,
     showPageCount,
+    deduplicateChapters,
+    preferredScanlators,
     titleLanguage,
     adultMode,
     hiddenGenres,
@@ -148,6 +157,8 @@ export async function readSettings(): Promise<SourceSettings> {
     ObjectStore.boolean(SETTING_KEYS.volumeFallback).catch(() => null),
     ObjectStore.get(SETTING_KEYS.chapterLanguages).catch(() => null),
     ObjectStore.boolean(SETTING_KEYS.showPageCount).catch(() => null),
+    ObjectStore.boolean(SETTING_KEYS.deduplicateChapters).catch(() => null),
+    ObjectStore.string(SETTING_KEYS.preferredScanlators).catch(() => null),
     ObjectStore.string(SETTING_KEYS.titleLanguage).catch(() => null),
     ObjectStore.string(SETTING_KEYS.adultMode).catch(() => null),
     ObjectStore.get(SETTING_KEYS.hiddenGenres).catch(() => null),
@@ -175,6 +186,10 @@ export async function readSettings(): Promise<SourceSettings> {
         ? DEFAULT_SETTINGS.chapterLanguages
         : asStringArray(chapterLanguages, DEFAULT_SETTINGS.chapterLanguages),
     showPageCount: showPageCount ?? DEFAULT_SETTINGS.showPageCount,
+    deduplicateChapters:
+      deduplicateChapters ?? DEFAULT_SETTINGS.deduplicateChapters,
+    preferredScanlators:
+      preferredScanlators ?? DEFAULT_SETTINGS.preferredScanlators,
     titleLanguage:
       titleLanguage === "romanized" ||
       titleLanguage === "native" ||
@@ -365,6 +380,22 @@ export async function buildSettingsForm(
             subtitle: "Append page counts to chapter and volume titles.",
             currentValue: current.showPageCount,
             defaultValue: DEFAULT_SETTINGS.showPageCount,
+          }),
+          UIToggle({
+            id: SETTING_KEYS.deduplicateChapters,
+            title: "Deduplicate Chapters",
+            subtitle:
+              "Keep one version per chapter, preferring scanlators listed below.",
+            currentValue: current.deduplicateChapters,
+            defaultValue: DEFAULT_SETTINGS.deduplicateChapters,
+          }),
+          UITextField({
+            id: SETTING_KEYS.preferredScanlators,
+            title: "Preferred Scanlators",
+            subtitle: "Comma-separated priority order (first match wins).",
+            placeholder: "VIZ Media, MANGA Plus, Official...",
+            currentValue: current.preferredScanlators,
+            defaultValue: DEFAULT_SETTINGS.preferredScanlators,
           }),
         ],
       },

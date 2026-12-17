@@ -17,9 +17,18 @@ import {
   type TagSection,
   type WebLink,
 } from "@suwatte/toolchain/types";
-import { ADULT_GENRES, BASE_URL, LANGUAGE_BCP47_MAP } from "./constants.js";
+import {
+  ADULT_GENRES,
+  BASE_URL,
+  DEFAULT_PREFERRED_SCANLATORS,
+  LANGUAGE_BCP47_MAP,
+} from "./constants.js";
 import { parseTrackStatus } from "./account.js";
-import type { SourceSettings, TitleLanguage } from "./settings.js";
+import {
+  parseCommaList,
+  type SourceSettings,
+  type TitleLanguage,
+} from "./settings.js";
 import type {
   ChapterRow,
   MangaDetailLoaderData,
@@ -650,6 +659,61 @@ export function parseChapterId(chapterId: string): ParsedChapterId {
   };
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function getScanlatorLabel(ch: ChapterRow): string {
+  const names: string[] = [];
+  for (const group of ch.groups ?? []) {
+    if (group.name?.trim()) names.push(group.name.trim());
+  }
+  if (ch.group_name?.trim()) names.push(ch.group_name.trim());
+  if (ch.scanlator_name?.trim()) names.push(ch.scanlator_name.trim());
+  if (ch.uploader_username?.trim()) names.push(ch.uploader_username.trim());
+  return names.join(" ");
+}
+
+function deduplicateChapterRows(
+  chapters: ChapterRow[],
+  preferredList: string,
+): ChapterRow[] {
+  const terms = parseCommaList(preferredList || DEFAULT_PREFERRED_SCANLATORS);
+  const patterns = terms.map(
+    (term) => new RegExp(`\\b${escapeRegex(term)}\\b`, "i"),
+  );
+
+  const grouped = new Map<string, ChapterRow[]>();
+  for (const ch of chapters) {
+    const key = String(parseNumeric(ch.chapter_number) ?? ch.chapter_number);
+    const bucket = grouped.get(key) ?? [];
+    bucket.push(ch);
+    grouped.set(key, bucket);
+  }
+
+  const picked: ChapterRow[] = [];
+  for (const bucket of grouped.values()) {
+    if (bucket.length === 1) {
+      picked.push(bucket[0]);
+      continue;
+    }
+
+    let winner = bucket[0];
+    let bestRank = Number.POSITIVE_INFINITY;
+    for (const candidate of bucket) {
+      const label = getScanlatorLabel(candidate);
+      const rank = patterns.findIndex((pattern) => pattern.test(label));
+      if (rank !== -1 && rank < bestRank) {
+        bestRank = rank;
+        winner = candidate;
+      }
+    }
+    picked.push(winner);
+  }
+
+  return picked;
+}
+
 export function buildChapterList(
   chapters: ChapterRow[],
   volumes: VolumeRow[],
@@ -672,7 +736,7 @@ export function buildChapterList(
       );
     });
 
-  const filteredChapters = chapters
+  const sortedChapters = chapters
     .filter((ch) => matchesLanguages(ch.language, allowedLanguages))
     .sort((a, b) => {
       const diff =
@@ -684,6 +748,10 @@ export function buildChapterList(
         (parseTimestamp(a.date_added)?.getTime() ?? 0)
       );
     });
+
+  const filteredChapters = settings.deduplicateChapters
+    ? deduplicateChapterRows(sortedChapters, settings.preferredScanlators)
+    : sortedChapters;
 
   const includeVolumes =
     settings.releaseMode === "volumes" || settings.releaseMode === "both";
