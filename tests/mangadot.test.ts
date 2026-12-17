@@ -598,6 +598,15 @@ describe("MangaDotSource", () => {
       if (url.includes("/manga/47.data")) {
         return makeResponse(SAMPLE_DETAIL_TURBO) as any;
       }
+      if (url.includes("/chapters/list")) {
+        return makeResponse(SAMPLE_CHAPTERS) as any;
+      }
+      if (url.includes("/volumes")) {
+        return makeResponse(SAMPLE_VOLUMES) as any;
+      }
+      if (url.includes("/images")) {
+        return makeResponse(SAMPLE_IMAGES) as any;
+      }
       return makeResponse({}) as any;
     });
     const postSpy = vi.spyOn(raw.client, "post").mockResolvedValue(
@@ -621,6 +630,9 @@ describe("MangaDotSource", () => {
       filters: "off",
     });
 
+    // Load chapters & volumes so page counts are cached (3578186 -> 17p, 3578102 -> 217p)
+    await validated.getChapters!("2688");
+
     await validated.onChaptersMarked!("2688", [1, 2], true);
     expect(postSpy).toHaveBeenCalledWith("/api/lists/progress/chapters", {
       manga_id: 2688,
@@ -634,6 +646,7 @@ describe("MangaDotSource", () => {
       manga_id: 2688,
       source: "user",
       current_page: 12,
+      total_pages: 17,
       is_completed: 0,
       mode: "long-strip",
     });
@@ -643,9 +656,26 @@ describe("MangaDotSource", () => {
       chapter_id: 3578102,
       manga_id: 2688,
       source: "user",
-      current_page: 0,
+      current_page: 217,
+      total_pages: 217,
       is_completed: 1,
       mode: "long-strip",
+    });
+
+    // Volumes Only mode should skip onChaptersMarked so volume numbers aren't sent as chapters
+    postSpy.mockClear();
+    await validated.onFormSubmitted!("settings", { release_mode: "volumes" });
+    await validated.onChaptersMarked!("2688", [3], true);
+    expect(postSpy).not.toHaveBeenCalled();
+
+    const refreshRes = await validated.onFormAction!(
+      "settings",
+      "refresh_account",
+      {},
+    );
+    expect(refreshRes).toEqual({
+      reload: true,
+      message: "Signed in as plehh.",
     });
 
     const signOutRes = await validated.onFormAction!("settings", "sign_out", {});

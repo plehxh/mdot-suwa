@@ -101,13 +101,14 @@ interface IncludeExcludeValue {
 }
 
 const MAX_CURSOR_CACHE_SIZE = 100;
+const MAX_PAGE_COUNT_CACHE_SIZE = 500;
 const ACCOUNT_CACHE_TTL_MS = 60_000;
 
 export default class MangaDotSource implements Delegate {
   static info: SourceInfo = {
     id: "all.mangadot.net",
     name: "MangaDot",
-    version: 1.2,
+    version: 1.3,
     website: BASE_URL,
     thumbnail: "mangadot.png",
     rating: ContentRating.SUGGESTIVE,
@@ -125,6 +126,8 @@ export default class MangaDotSource implements Delegate {
   });
 
   private searchCursors = new Map<string, string>();
+  private chapterPageCounts = new Map<number, number>();
+  private completedUploads = new Set<number>();
   private sessionCache: { user: SessionUser | null; at: number } | null = null;
   private statusMapCache: {
     map: Map<string, TrackStatus>;
@@ -985,6 +988,17 @@ export default class MangaDotSource implements Delegate {
     return parseMangaContent(loaderData, settings, hideAdult);
   }
 
+  private storePageCount(uploadId: number, count: number | null | undefined): void {
+    if (typeof count !== "number" || !Number.isFinite(count) || count <= 0) {
+      return;
+    }
+    if (this.chapterPageCounts.size >= MAX_PAGE_COUNT_CACHE_SIZE) {
+      const oldest = this.chapterPageCounts.keys().next().value;
+      if (oldest !== undefined) this.chapterPageCounts.delete(oldest);
+    }
+    this.chapterPageCounts.set(uploadId, Math.floor(count));
+  }
+
   private async fetchChapters(
     contentId: string,
     languages: string[],
@@ -995,7 +1009,11 @@ export default class MangaDotSource implements Delegate {
       `/api/manga/${contentId}/chapters/list`,
       params,
     );
-    return Array.isArray(rows) ? rows : [];
+    const list = Array.isArray(rows) ? rows : [];
+    for (const row of list) {
+      this.storePageCount(row.id, row.page_count);
+    }
+    return list;
   }
 
   private async fetchVolumes(
@@ -1008,7 +1026,11 @@ export default class MangaDotSource implements Delegate {
       `/api/manga/${contentId}/volumes`,
       params,
     );
-    return Array.isArray(rows) ? rows : [];
+    const list = Array.isArray(rows) ? rows : [];
+    for (const row of list) {
+      this.storePageCount(row.id, row.page_count);
+    }
+    return list;
   }
 
   async getChapters(contentId: string): Promise<Chapter[]> {
@@ -1045,7 +1067,13 @@ export default class MangaDotSource implements Delegate {
     const data = await this.fetchJson<UploadImagesResponse>(
       `/api/uploads/${uploadId}/images`,
     );
-    return parseChapterPages(data.images ?? []);
+    const pages = parseChapterPages(data.images ?? []);
+    const numericId = Number(uploadId);
+    if (Number.isFinite(numericId)) {
+      this.storePageCount(numericId, pages.length);
+      this.completedUploads.delete(numericId);
+    }
+    return pages;
   }
 
   async getContentProgress(id: string): Promise<ContentProgressData | null> {
@@ -1084,6 +1112,9 @@ export default class MangaDotSource implements Delegate {
       this.getSessionUser(),
     ]);
     if (!user || !settings.syncReadingProgress) return;
+    // In Volumes Only mode, chapter numbers correspond to volume numbers rather
+    // than MangaDot's chapter numbers; skip bulk chapter writes to avoid mismatches.
+    if (settings.releaseMode === "volumes") return;
 
     const mangaId = Number(id);
     const numbers = chapters.filter((n) => Number.isFinite(n) && n >= 0);
@@ -1115,15 +1146,30 @@ export default class MangaDotSource implements Delegate {
     const uploadId = Number(chapterId.replace(/^(?:ch|vol):/, ""));
     if (!Number.isFinite(mangaId) || !Number.isFinite(uploadId)) return;
 
+    const currentPage = Math.max(0, Math.floor(page));
+    const totalPages = this.chapterPageCounts.get(uploadId);
+    const isCompleted =
+      totalPages !== undefined && totalPages > 0 && currentPage >= totalPages
+        ? 1
+        : 0;
+    if (isCompleted) {
+      this.completedUploads.add(uploadId);
+    }
+
+    const payload: Record<string, number | string> = {
+      chapter_id: uploadId,
+      manga_id: mangaId,
+      source: "user",
+      current_page: currentPage,
+      is_completed: isCompleted,
+      mode: "long-strip",
+    };
+    if (totalPages !== undefined) {
+      payload.total_pages = totalPages;
+    }
+
     try {
-      await this.client.post("/api/progress", {
-        chapter_id: uploadId,
-        manga_id: mangaId,
-        source: "user",
-        current_page: Math.max(0, Math.floor(page)),
-        is_completed: 0,
-        mode: "long-strip",
-      });
+      await this.client.post("/api/progress", payload);
     } catch {
       // Never interrupt reading on sync failure.
     }
@@ -1145,16 +1191,24 @@ export default class MangaDotSource implements Delegate {
     const mangaId = Number(contentId);
     const uploadId = Number(chapterId.replace(/^(?:ch|vol):/, ""));
     if (!Number.isFinite(mangaId) || !Number.isFinite(uploadId)) return;
+    if (this.completedUploads.has(uploadId)) return;
+    this.completedUploads.add(uploadId);
+
+    const totalPages = this.chapterPageCounts.get(uploadId);
+    const payload: Record<string, number | string> = {
+      chapter_id: uploadId,
+      manga_id: mangaId,
+      source: "user",
+      current_page: totalPages ?? 0,
+      is_completed: 1,
+      mode: "long-strip",
+    };
+    if (totalPages !== undefined) {
+      payload.total_pages = totalPages;
+    }
 
     try {
-      await this.client.post("/api/progress", {
-        chapter_id: uploadId,
-        manga_id: mangaId,
-        source: "user",
-        current_page: 0,
-        is_completed: 1,
-        mode: "long-strip",
-      });
+      await this.client.post("/api/progress", payload);
     } catch {
       // Never interrupt reading on sync failure.
     }
@@ -1178,6 +1232,16 @@ export default class MangaDotSource implements Delegate {
     actionId: string,
     _data: PopulatedForm,
   ): Promise<UIFormActionResult | void> {
+    if (actionId === "refresh_account") {
+      this.invalidateAccountCaches();
+      const user = await this.getSessionUser(true);
+      return {
+        reload: true,
+        message: user
+          ? `Signed in as ${user.username}.`
+          : "Not signed in (Guest).",
+      };
+    }
     if (actionId === "sign_out") {
       await this.clearAuthentication();
       return {

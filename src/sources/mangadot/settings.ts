@@ -268,6 +268,15 @@ export async function buildSettingsForm(
     }),
   );
 
+  if (supportsButton) {
+    accountViews.push(
+      UIButton({
+        id: "refresh_account",
+        title: "Refresh Account Status",
+      }),
+    );
+  }
+
   if (user && supportsButton) {
     accountViews.push(
       UIButton({
