@@ -86,7 +86,7 @@ export default class MangaDotSource implements Delegate {
   static info: SourceInfo = {
     id: "all.mangadot.net",
     name: "MangaDot",
-    version: 1.01,
+    version: 1.02,
     website: BASE_URL,
     thumbnail: "mangadot.png",
     rating: ContentRating.SUGGESTIVE,

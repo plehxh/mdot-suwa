@@ -474,7 +474,7 @@ describe("MangaDotSource", () => {
     expect(both[0].isSpecial).toBe(true);
     expect(both[0].number).toBe(-1);
     expect(both[0].volume).toBe(7);
-    expect(both[0].title).toBe("Volume 7 · 217p");
+    expect(both[0].title).toBe("217p");
     expect(both[2].number).toBe(23);
     expect(both[2].title).toBe("15p"); // redundant "Chapter 23" stripped
     expect(both[3].title).toBe("Make Sure to Clean the Dead Leaves · 17p");
@@ -486,9 +486,10 @@ describe("MangaDotSource", () => {
     });
     const volsOnly = await validated.getChapters!("2688");
     expect(volsOnly.map((c) => c.id)).toEqual(["vol:3578102", "vol:3578108"]);
-    expect(volsOnly[0].number).toBe(7);
+    expect(volsOnly[0].number).toBe(-1);
+    expect(volsOnly[0].volume).toBe(7);
     expect(volsOnly[0].isSpecial).toBeUndefined();
-    expect(volsOnly[0].title).toBe("Volume 7");
+    expect(volsOnly[0].title).toBeUndefined();
 
     // Chapters only mode with all languages (empty array)
     await validated.onFormSubmitted!("settings", {
