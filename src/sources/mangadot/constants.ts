@@ -1,7 +1,7 @@
 import type { LabeledOption } from "@suwatte/toolchain/types";
 
 export const BASE_URL = "https://mangadot.net";
-export const PAGE_LIMIT = 28;
+export const PAGE_LIMIT = 56;
 export const SECTION_LIMIT = 20;
 
 export const SUPPORTED_LANGUAGES = [

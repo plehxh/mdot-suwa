@@ -340,18 +340,16 @@ export default class MangaDotSource implements Delegate {
   private async fetchFollowingReads(
     settings: SourceSettings,
     hideAdult: boolean,
-    statusMap: Map<string, TrackStatus>,
   ): Promise<Item[]> {
     try {
       const data = await this.fetchJson<MangaItemsResponse>(
         "/api/discovery/following-reads",
         { limit: 30 },
       );
-      const items = (data.items ?? [])
+      return (data.items ?? [])
         .filter((entry) => entry.id != null || entry.manga_id != null)
         .map((entry) => parseMangaItem(entry, settings.titleLanguage))
         .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
-      return this.applyStatusBadges(items, statusMap);
     } catch {
       return [];
     }
@@ -360,17 +358,17 @@ export default class MangaDotSource implements Delegate {
   private async fetchAccountHomeSections(
     settings: SourceSettings,
     hideAdult: boolean,
-    statusMap: Map<string, TrackStatus>,
   ): Promise<ItemPageResponse["sections"]> {
     try {
-      const [decoded, followingItems] = await Promise.all([
+      const [decoded, followingItems, statusMap] = await Promise.all([
         this.fetchTurboRoute<{
           "pages/HomePage"?: { data?: HomePageLoaderData };
         }>("/_root.data", {
           adult: hideAdult ? "0" : "both",
           _routes: "pages/HomePage",
         }),
-        this.fetchFollowingReads(settings, hideAdult, statusMap),
+        this.fetchFollowingReads(settings, hideAdult),
+        this.getStatusMap(),
       ]);
 
       const accountRows = extractAccountHomeRows(
@@ -425,13 +423,14 @@ export default class MangaDotSource implements Delegate {
         });
       }
 
-      if (followingItems.length > 0) {
+      const badgedFollowing = this.applyStatusBadges(followingItems, statusMap);
+      if (badgedFollowing.length > 0) {
         sections.push({
           id: "following_reads",
           title: "Following Reads",
           subtitle: "What people you follow are reading",
           style: PageSectionStyle.DEFAULT,
-          items: followingItems,
+          items: badgedFollowing,
         });
       }
 
@@ -607,15 +606,13 @@ export default class MangaDotSource implements Delegate {
       };
     }
 
-    const hideAdult = await this.shouldHideAdult(settings);
-    const [user, statusMap, browsePage] = await Promise.all([
+    const [hideAdult, user] = await Promise.all([
+      this.shouldHideAdult(settings),
       this.getSessionUser(),
-      this.getStatusMap(),
-      this.getSearchResults(browseRequest, 1),
     ]);
 
     const accountSections = user
-      ? await this.fetchAccountHomeSections(settings, hideAdult, statusMap)
+      ? await this.fetchAccountHomeSections(settings, hideAdult)
       : [];
 
     const rangeSubtitle = HOME_RANGE_LABELS[settings.homeRange] ?? "This week";
@@ -693,22 +690,19 @@ export default class MangaDotSource implements Delegate {
       });
     }
 
-    if (browsePage.items.length > 0) {
-      sections.push({
-        id: "browse_all_1",
-        title: "Browse Latest",
-        style: PageSectionStyle.GRID,
-        items: browsePage.items,
-        destination: ItemListDestination(
-          { key: "latest_updates" },
-          "Latest Updates",
-        ),
-      });
-    }
+    sections.push({
+      id: "browse_all_1",
+      title: "Browse Latest",
+      style: PageSectionStyle.GRID,
+      destination: ItemListDestination(
+        { key: "latest_updates" },
+        "Latest Updates",
+      ),
+    });
 
     return {
       sections,
-      isLastPage: Boolean(browsePage.isLastPage),
+      isLastPage: false,
     };
   }
 
@@ -717,6 +711,19 @@ export default class MangaDotSource implements Delegate {
     _pageKey: string,
   ): Promise<Item[]> {
     const settings = await this.getSettings();
+
+    if (sectionKey === "browse_all_1") {
+      const originFilter = this.buildBrowseOriginFilter(settings.homeTypes);
+      const result = await this.getSearchResults(
+        {
+          sort: { key: "latest", ascending: false },
+          filters: originFilter ? { origin: originFilter } : {},
+        },
+        1,
+      );
+      return result.items;
+    }
+
     const [hideAdult, statusMap] = await Promise.all([
       this.shouldHideAdult(settings),
       this.getStatusMap(),

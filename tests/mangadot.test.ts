@@ -344,6 +344,11 @@ describe("MangaDotSource", () => {
     ]);
     expect(page.sections[1].subtitle).toBe("This month");
     expect(page.isLastPage).toBe(false);
+    // Home page 1 returns its section layout without blocking on /api/search
+    expect(getSpy.mock.calls.some(([u]) => u === "/api/search")).toBe(false);
+
+    const browse1 = await validated.getPageSectionItems!("browse_all_1", "home");
+    expect(browse1).toHaveLength(1);
 
     const page2 = await validated.getItemPage!("home", 2);
     expect(page2.sections[0].id).toBe("browse_all_2");
