@@ -498,13 +498,15 @@ function formatChapterTitle(
 }
 
 function formatVolumeTitle(
+  volumeNumber: number,
   pageCount: number | null | undefined,
   showPageCount: boolean,
-): string | undefined {
+): string {
+  const base = `Volume ${volumeNumber}`;
   if (showPageCount && typeof pageCount === "number" && pageCount > 0) {
-    return `${pageCount}p`;
+    return `${base} · ${pageCount}p`;
   }
-  return undefined;
+  return base;
 }
 
 function matchesLanguages(
@@ -570,18 +572,16 @@ export function buildChapterList(
       const entry: Chapter = {
         id: `vol:${vol.id}`,
         index: output.length,
-        number: -1,
+        number: volNumber,
         volume: volNumber,
+        isSpecial: true,
+        title: formatVolumeTitle(
+          volNumber,
+          vol.page_count,
+          settings.showPageCount,
+        ),
         webUrl: `${BASE_URL}/volume/${vol.id}`,
       };
-
-      const volumeTitle = formatVolumeTitle(
-        vol.page_count,
-        settings.showPageCount,
-      );
-      if (volumeTitle) entry.title = volumeTitle;
-
-      if (markVolumeAsSpecial) entry.isSpecial = true;
 
       const language = normalizeLanguage(vol.language);
       if (language) entry.language = language;
