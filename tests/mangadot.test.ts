@@ -1038,6 +1038,43 @@ describe("MangaDotSource", () => {
     ]);
   });
 
+  it("supports Demographics, Year Range, and full Min Rating search filters", async () => {
+    const { raw, validated } = createSource(true);
+    const getSpy = vi.spyOn(raw.client, "get").mockResolvedValue(
+      makeResponse(SAMPLE_SEARCH_RESPONSE) as any,
+    );
+
+    const filters = await validated.getSearchFilters!();
+    const filterIds = filters.map((f) => f.id);
+    expect(filterIds).toContain("demographics");
+    expect(filterIds).toContain("year_min");
+    expect(filterIds).toContain("year_max");
+
+    const minRating = filters.find((f) => f.id === "min_rating");
+    expect((minRating?.kind as { picker?: { props: unknown[] } })?.picker?.props).toHaveLength(9);
+
+    await validated.getSearchResults(
+      {
+        filters: {
+          demographics: { include: ["Seinen"], exclude: ["Josei"] },
+          genres: { include: ["Romance"], exclude: [] },
+          min_rating: "3",
+          year_min: "2018",
+          year_max: "2025",
+        },
+      },
+      1,
+    );
+
+    const searchCall = getSpy.mock.calls.find(([u]) => u === "/api/search");
+    expect(searchCall?.[1]?.params).toMatchObject({
+      genres: "Seinen,Romance,-Josei",
+      min_rating: "3",
+      year_min: "2018",
+      year_max: "2025",
+    });
+  });
+
   it("parses real captured HAR payloads when local test HAR is present", async () => {
     const harPath = path.resolve(process.cwd(), "test/mangadot.net.har");
     if (!fs.existsSync(harPath)) return;

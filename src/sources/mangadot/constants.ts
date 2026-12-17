@@ -142,12 +142,29 @@ export const BOOKMARK_STATUS_OPTIONS: LabeledOption[] = [
 ];
 
 export const MIN_RATING_OPTIONS: LabeledOption[] = [
+  { id: "1", title: "1+" },
+  { id: "2", title: "2+" },
+  { id: "3", title: "3+" },
+  { id: "4", title: "4+" },
   { id: "5", title: "5+" },
   { id: "6", title: "6+" },
   { id: "7", title: "7+" },
   { id: "8", title: "8+" },
   { id: "9", title: "9+" },
 ];
+
+export const DEMOGRAPHIC_NAMES: string[] = [
+  "Shounen",
+  "Seinen",
+  "Shoujo",
+  "Josei",
+];
+
+export const DEMOGRAPHIC_SET = new Set(DEMOGRAPHIC_NAMES);
+
+export const DEMOGRAPHIC_OPTIONS: LabeledOption[] = DEMOGRAPHIC_NAMES.map(
+  (name) => ({ id: name, title: name }),
+);
 
 export const DEFAULT_PREFERRED_SCANLATORS =
   "VIZ Media, MANGA Plus, MangaPlus, Official, WebToon, Tapas, Kodansha USA, Kodansha Comics, Seven Seas Entertainment, MangaDex, K Manga, Lezhin, Manga UP, Emaqi, INKR, Kadokawa, MangaPlaza, Comikey";

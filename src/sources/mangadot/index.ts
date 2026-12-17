@@ -51,6 +51,8 @@ import {
   BASE_URL,
   BOOKMARK_STATUS_OPTIONS,
   CONTENT_RATING_OPTIONS,
+  DEMOGRAPHIC_OPTIONS,
+  DEMOGRAPHIC_SET,
   GENRE_NAMES,
   HOME_RANGE_LABELS,
   HOME_TYPE_OPTIONS,
@@ -369,6 +371,20 @@ export default class MangaDotSource implements Delegate {
     const originParam = this.buildOriginParam(homeTypes);
     if (!originParam) return undefined;
     return { include: originParam.split(","), exclude: [] };
+  }
+
+  private combineIncludeExclude(
+    ...values: unknown[]
+  ): IncludeExcludeValue {
+    const include: string[] = [];
+    const exclude: string[] = [];
+    for (const value of values) {
+      if (!value || typeof value !== "object") continue;
+      const entry = value as IncludeExcludeValue;
+      if (Array.isArray(entry.include)) include.push(...entry.include);
+      if (Array.isArray(entry.exclude)) exclude.push(...entry.exclude);
+    }
+    return { include, exclude };
   }
 
   private mergeIncludeExclude(
@@ -824,7 +840,8 @@ export default class MangaDotSource implements Delegate {
     const hideAdult = await this.shouldHideAdult(settings);
 
     const genreOptions = GENRE_NAMES.filter(
-      (name) => !hideAdult || !ADULT_GENRES.has(name),
+      (name) =>
+        !DEMOGRAPHIC_SET.has(name) && (!hideAdult || !ADULT_GENRES.has(name)),
     ).map((name) => ({ id: name, title: name }));
 
     const tagOptions = POPULAR_TAGS.filter(
@@ -838,6 +855,11 @@ export default class MangaDotSource implements Delegate {
       : CONTENT_RATING_OPTIONS;
 
     return [
+      SearchFilter(
+        "demographics",
+        "Demographics",
+        SelectFilter(DEMOGRAPHIC_OPTIONS, true),
+      ),
       SearchFilter("genres", "Genres", SelectFilter(genreOptions, true)),
       SearchFilter("tags", "Popular Tags", SelectFilter(tagOptions, true)),
       SearchFilter(
@@ -882,6 +904,8 @@ export default class MangaDotSource implements Delegate {
         "Minimum Chapters",
         PickerFilter(MIN_CHAPTERS_OPTIONS),
       ),
+      SearchFilter("year_min", "Min Year", TextFilter(), "e.g. 2015"),
+      SearchFilter("year_max", "Max Year", TextFilter(), "e.g. 2026"),
       SearchFilter("longstrip", "Long Strip Only", ToggleFilter()),
       SearchFilter("author", "Author", TextFilter()),
       SearchFilter("artist", "Artist", TextFilter()),
@@ -915,7 +939,7 @@ export default class MangaDotSource implements Delegate {
     const filters = (request.filters ?? {}) as Record<string, unknown>;
 
     const genres = this.mergeIncludeExclude(
-      filters.genres,
+      this.combineIncludeExclude(filters.demographics, filters.genres),
       settings.hiddenGenres,
     );
     if (genres) params.genres = genres;
@@ -982,6 +1006,16 @@ export default class MangaDotSource implements Delegate {
 
     if (typeof filters.min_chapters === "string" && filters.min_chapters) {
       params.min_chapters = filters.min_chapters;
+    }
+
+    if (typeof filters.year_min === "string") {
+      const yearMin = filters.year_min.trim();
+      if (/^\d{4}$/.test(yearMin)) params.year_min = yearMin;
+    }
+
+    if (typeof filters.year_max === "string") {
+      const yearMax = filters.year_max.trim();
+      if (/^\d{4}$/.test(yearMax)) params.year_max = yearMax;
     }
 
     if (filters.longstrip === true) {
