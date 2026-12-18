@@ -318,7 +318,7 @@ export async function buildSettingsForm(
       {
         header: "Account",
         footer:
-          "Optional. Sign in via WebView (supports 2FA) to unlock For You, Bookmark Updates, Continue Reading, library badges, and progress sync.",
+          "Optional. Sign in via WebView (supports 2FA; passkeys aren't supported) to unlock For You, Bookmark Updates, Continue Reading, library badges, and progress sync.",
         views: accountViews,
       },
       {
