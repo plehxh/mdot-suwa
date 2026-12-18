@@ -1037,6 +1037,13 @@ export default class MangaDotSource implements Delegate {
     ];
   }
 
+  private pickerValue(value: unknown): string | undefined {
+    if (typeof value !== "string") return undefined;
+    const trimmed = value.trim();
+    if (!trimmed || trimmed === "any") return undefined;
+    return trimmed;
+  }
+
   private buildSearchParams(
     request: SearchRequest,
     settings: SourceSettings,
@@ -1081,8 +1088,9 @@ export default class MangaDotSource implements Delegate {
     const contentRating = this.mergeIncludeExclude(filters.content_rating, []);
     if (contentRating) params.content_rating = contentRating;
 
-    if (typeof filters.status === "string" && filters.status) {
-      params.status = filters.status;
+    const status = this.pickerValue(filters.status);
+    if (status) {
+      params.status = status;
     }
 
     const originValue = filters.origin as IncludeExcludeValue | undefined;
@@ -1090,32 +1098,33 @@ export default class MangaDotSource implements Delegate {
       params.origin = originValue.include.join(",");
     }
 
+    const explicitVolumes = this.pickerValue(filters.volumes);
     const volumesChoice =
-      typeof filters.volumes === "string" && filters.volumes
-        ? filters.volumes
-        : !query && settings.defaultVolumesFilter !== "any"
-          ? settings.defaultVolumesFilter
-          : undefined;
+      explicitVolumes ??
+      (!query && settings.defaultVolumesFilter !== "any"
+        ? settings.defaultVolumesFilter
+        : undefined);
     if (volumesChoice === "with") {
       params.has_volumes = "1";
     } else if (volumesChoice === "without") {
       params.has_volumes = "0";
     }
 
-    if (filters.scanlator === "with") {
+    const scanlator = this.pickerValue(filters.scanlator);
+    if (scanlator === "with") {
       params.has_scanlator = "1";
-    } else if (filters.scanlator === "without") {
+    } else if (scanlator === "without") {
       params.has_scanlator = "0";
     }
 
+    const bookmarkStatus = this.pickerValue(filters.bookmark_status);
+    const libraryFilter = this.pickerValue(filters.library);
     const wantsBookmarks =
-      request.scopeId === "bookmarks" ||
-      (typeof filters.bookmark_status === "string" &&
-        filters.bookmark_status.length > 0);
+      request.scopeId === "bookmarks" || Boolean(bookmarkStatus);
     if (wantsBookmarks) {
       params.library = "in";
-    } else if (filters.library === "in" || filters.library === "out") {
-      params.library = filters.library;
+    } else if (libraryFilter === "in" || libraryFilter === "out") {
+      params.library = libraryFilter;
     }
 
     const langValue = filters.lang as IncludeExcludeValue | undefined;
@@ -1125,12 +1134,14 @@ export default class MangaDotSource implements Delegate {
       params.lang = "all";
     }
 
-    if (typeof filters.min_rating === "string" && filters.min_rating) {
-      params.min_rating = filters.min_rating;
+    const minRating = this.pickerValue(filters.min_rating);
+    if (minRating) {
+      params.min_rating = minRating;
     }
 
-    if (typeof filters.min_chapters === "string" && filters.min_chapters) {
-      params.min_chapters = filters.min_chapters;
+    const minChapters = this.pickerValue(filters.min_chapters);
+    if (minChapters) {
+      params.min_chapters = minChapters;
     }
 
     if (typeof filters.year_min === "string") {
@@ -1186,10 +1197,10 @@ export default class MangaDotSource implements Delegate {
     ]);
 
     const filters = (request.filters ?? {}) as Record<string, unknown>;
-    const targetBookmarkStatus =
-      typeof filters.bookmark_status === "string" && filters.bookmark_status
-        ? parseTrackStatus(filters.bookmark_status)
-        : undefined;
+    const bookmarkStatusValue = this.pickerValue(filters.bookmark_status);
+    const targetBookmarkStatus = bookmarkStatusValue
+      ? parseTrackStatus(bookmarkStatusValue)
+      : undefined;
 
     const params = this.buildSearchParams(request, settings, hideAdult);
     const fingerprint = JSON.stringify(params);

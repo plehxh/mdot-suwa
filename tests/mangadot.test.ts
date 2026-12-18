@@ -989,11 +989,15 @@ describe("MangaDotSource", () => {
     expect(filterIds).toContain("year_max");
 
     const minRating = filters.find((f) => f.id === "min_rating");
-    expect((minRating?.kind as { picker?: { props: unknown[] } })?.picker?.props).toHaveLength(9);
+    expect((minRating?.kind as { picker?: { props: unknown[] } })?.picker?.props).toHaveLength(10);
+
+    const statusFilter = filters.find((f) => f.id === "status");
+    expect((statusFilter?.kind as { picker?: { props: Array<{ id: string }> } })?.picker?.props?.[0]?.id).toBe("any");
 
     await validated.getSearchResults(
       {
         filters: {
+          status: "any",
           demographics: { include: ["Seinen"], exclude: ["Josei"] },
           genres: { include: ["Romance"], exclude: [] },
           min_rating: "3",
@@ -1005,6 +1009,7 @@ describe("MangaDotSource", () => {
     );
 
     const searchCall = getSpy.mock.calls.find(([u]) => u === "/api/search");
+    expect(searchCall?.[1]?.params?.status).toBeUndefined();
     expect(searchCall?.[1]?.params).toMatchObject({
       genres: "Seinen,Romance,-Josei",
       min_rating: "3",

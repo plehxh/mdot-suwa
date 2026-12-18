@@ -105,6 +105,7 @@ export const POPULAR_GENRES: string[] = [
 ];
 
 export const STATUS_OPTIONS: LabeledOption[] = [
+  { id: "any", title: "Any" },
   { id: "Ongoing", title: "Ongoing" },
   { id: "Completed", title: "Completed" },
   { id: "Hiatus", title: "Hiatus" },
@@ -119,21 +120,25 @@ export const CONTENT_RATING_OPTIONS: LabeledOption[] = [
 ];
 
 export const VOLUME_FILTER_OPTIONS: LabeledOption[] = [
+  { id: "any", title: "Any" },
   { id: "with", title: "Has Volumes" },
   { id: "without", title: "No Volumes" },
 ];
 
 export const SCANLATOR_OPTIONS: LabeledOption[] = [
+  { id: "any", title: "Any" },
   { id: "with", title: "Has Scanlator Group" },
   { id: "without", title: "No Scanlator Group" },
 ];
 
 export const LIBRARY_FILTER_OPTIONS: LabeledOption[] = [
+  { id: "any", title: "Any" },
   { id: "in", title: "In Library" },
   { id: "out", title: "Not in Library" },
 ];
 
 export const BOOKMARK_STATUS_OPTIONS: LabeledOption[] = [
+  { id: "any", title: "Any" },
   { id: "reading", title: "Reading" },
   { id: "planning", title: "Planning" },
   { id: "completed", title: "Completed" },
@@ -142,6 +147,7 @@ export const BOOKMARK_STATUS_OPTIONS: LabeledOption[] = [
 ];
 
 export const MIN_RATING_OPTIONS: LabeledOption[] = [
+  { id: "any", title: "Any" },
   { id: "1", title: "1+" },
   { id: "2", title: "2+" },
   { id: "3", title: "3+" },
@@ -167,6 +173,7 @@ export const DEMOGRAPHIC_OPTIONS: LabeledOption[] = DEMOGRAPHIC_NAMES.map(
 );
 
 export const MIN_CHAPTERS_OPTIONS: LabeledOption[] = [
+  { id: "any", title: "Any" },
   { id: "10", title: "10+" },
   { id: "25", title: "25+" },
   { id: "50", title: "50+" },
