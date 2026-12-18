@@ -649,6 +649,9 @@ describe("MangaDotSource", () => {
     const postSpy = vi.spyOn(raw.client, "post").mockResolvedValue(
       makeResponse({}) as any,
     );
+    const putSpy = vi.spyOn(raw.client, "put").mockResolvedValue(
+      makeResponse({}) as any,
+    );
 
     await validated.onFormSubmitted!("settings", {
       adult_mode: "all",
@@ -710,7 +713,7 @@ describe("MangaDotSource", () => {
     });
 
     await validated.onPageRead!("2688", "ch:3578186", 12);
-    expect(postSpy).toHaveBeenCalledWith("/api/progress", {
+    expect(putSpy).toHaveBeenCalledWith("/api/progress", {
       chapter_id: 3578186,
       manga_id: 2688,
       source: "user",
@@ -721,7 +724,7 @@ describe("MangaDotSource", () => {
     });
 
     await validated.onChapterProgress!("2688", "vol:3578102", 0.98);
-    expect(postSpy).toHaveBeenCalledWith("/api/progress", {
+    expect(putSpy).toHaveBeenCalledWith("/api/progress", {
       chapter_id: 3578102,
       manga_id: 2688,
       source: "user",
@@ -955,6 +958,9 @@ describe("MangaDotSource", () => {
     const postSpy = vi.spyOn(raw.client, "post").mockResolvedValue(
       makeResponse({}) as any,
     );
+    const putSpy = vi.spyOn(raw.client, "put").mockResolvedValue(
+      makeResponse({}) as any,
+    );
 
     const chapters = await validated.getChapters!("2688");
     expect(chapters.map((c) => c.id)).toEqual(["ch:9002", "ch:imported:9001"]);
@@ -962,10 +968,21 @@ describe("MangaDotSource", () => {
     const pages = await validated.getChapterPages!("2688", "ch:imported:9001");
     expect(pages).toHaveLength(2);
     expect(getSpy).toHaveBeenCalledWith("/api/chapters/9001/images", undefined);
-    expect(postSpy).toHaveBeenCalledWith("/api/manga/2688/view", {});
+    expect(postSpy).toHaveBeenCalledWith("/api/manga/9001/view", { type: "upload" });
+
+    // Allow background opened: 1 call to settle
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(putSpy).toHaveBeenCalledWith("/api/progress", {
+      chapter_id: 9001,
+      manga_id: 2688,
+      source: "imported",
+      current_page: 0,
+      opened: 1,
+      mode: "long-strip",
+    });
 
     await validated.onPageRead!("2688", "ch:imported:9001", 1);
-    expect(postSpy).toHaveBeenCalledWith("/api/progress", {
+    expect(putSpy).toHaveBeenCalledWith("/api/progress", {
       chapter_id: 9001,
       manga_id: 2688,
       source: "imported",

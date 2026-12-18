@@ -1370,24 +1370,53 @@ export default class MangaDotSource implements Delegate {
     return buildChapterList(chapters, volumes, settings);
   }
 
+  private async markChapterOpened(
+    mangaId: number,
+    uploadId: number,
+    source: string,
+  ): Promise<void> {
+    try {
+      const [settings, user] = await Promise.all([
+        this.getSettings(),
+        this.getSessionUser(),
+      ]);
+      if (!user || !settings.syncReadingProgress) return;
+
+      await this.client.put("/api/progress", {
+        chapter_id: uploadId,
+        manga_id: mangaId,
+        source,
+        current_page: 0,
+        opened: 1,
+        mode: "long-strip",
+      });
+    } catch {
+      // Never interrupt reading on sync failure.
+    }
+  }
+
   async getChapterPages(
     contentId: string,
     chapterId: string,
   ): Promise<ChapterPage[]> {
-    const { uploadId, segment } = parseChapterId(chapterId);
+    const { uploadId, segment, source } = parseChapterId(chapterId);
     const data = await this.fetchJson<UploadImagesResponse>(
       `/api/${segment}/${uploadId}/images`,
     );
     const pages = parseChapterPages(data.images ?? []);
     const numericId = Number(uploadId);
-    if (Number.isFinite(numericId)) {
+    const mangaId = data.manga?.id ?? Number(contentId);
+    if (Number.isFinite(numericId) && numericId > 0) {
       this.storePageCount(numericId, pages.length);
       this.completedUploads.delete(numericId);
-    }
 
-    const mangaId = data.manga?.id ?? Number(contentId);
-    if (Number.isFinite(mangaId) && mangaId > 0) {
-      void this.client.post(`/api/manga/${mangaId}/view`, {}).catch(() => {});
+      void this.client
+        .post(`/api/manga/${numericId}/view`, { type: "upload" })
+        .catch(() => {});
+
+      if (Number.isFinite(mangaId) && mangaId > 0) {
+        void this.markChapterOpened(mangaId, numericId, source);
+      }
     }
 
     return pages;
@@ -1488,7 +1517,7 @@ export default class MangaDotSource implements Delegate {
     }
 
     try {
-      await this.client.post("/api/progress", payload);
+      await this.client.put("/api/progress", payload);
       this.detailCache.delete(contentId);
     } catch {
       // Never interrupt reading on sync failure.
@@ -1529,7 +1558,7 @@ export default class MangaDotSource implements Delegate {
     }
 
     try {
-      await this.client.post("/api/progress", payload);
+      await this.client.put("/api/progress", payload);
       this.detailCache.delete(contentId);
     } catch {
       // Never interrupt reading on sync failure.
