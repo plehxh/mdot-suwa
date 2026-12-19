@@ -1196,6 +1196,35 @@ describe("MangaDotSource", () => {
     expect(detailCalls()).toBe(2);
   });
 
+  it("shares identical concurrent search requests", async () => {
+    const { raw, validated } = createSource(true);
+    const getSpy = vi
+      .spyOn(raw.client, "get")
+      .mockImplementation(async (url) =>
+        url.includes("/api/auth/get-session")
+          ? (makeResponse("null") as any)
+          : (makeResponse(SAMPLE_SEARCH_RESPONSE) as any),
+      );
+    const searchCalls = () =>
+      getSpy.mock.calls.filter(([u]) => u === "/api/search").length;
+
+    const results = await Promise.all([
+      validated.getItemList({ key: "has_volumes" }, 1),
+      validated.getItemList({ key: "has_volumes" }, 1),
+      validated.getItemList({ key: "has_volumes" }, 1),
+    ]);
+    expect(searchCalls()).toBe(1);
+    for (const result of results) {
+      expect(result.items.map((item) => item.id)).toEqual(
+        results[0].items.map((item) => item.id),
+      );
+    }
+
+    // Different requests are not merged.
+    await validated.getItemList({ key: "completed" }, 1);
+    expect(searchCalls()).toBe(2);
+  });
+
   it("parses real captured HAR payloads when local test HAR is present", async () => {
     const harPath = path.resolve(process.cwd(), "test/mangadot.net.har");
     if (!fs.existsSync(harPath)) return;

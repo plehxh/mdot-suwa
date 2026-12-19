@@ -116,6 +116,10 @@ const ACCOUNT_CACHE_TTL_MS = 5 * 60_000;
 const CONTENT_CACHE_TTL_MS = 5 * 60_000;
 // getContentProgress needs fresher data (read chapters, list status).
 const PROGRESS_CACHE_TTL_MS = 15_000;
+// Suwatte sometimes requests the same list 2–3 times at once; identical
+// /api/search requests share one response for a few seconds.
+const SEARCH_SHARE_TTL_MS = 10_000;
+const MAX_SEARCH_SHARE_SIZE = 30;
 
 export default class MangaDotSource implements Delegate {
   static info: SourceInfo = {
@@ -156,6 +160,10 @@ export default class MangaDotSource implements Delegate {
   private detailInFlight = new Map<string, Promise<MangaDetailLoaderData>>();
   /** Series whose cached progress is outdated by a progress write. */
   private progressStale = new Set<string>();
+  private searchShared = new Map<
+    string,
+    { at: number; promise: Promise<SearchResponse> }
+  >();
 
   getConfiguration(): SourceConfiguration {
     return {
@@ -174,6 +182,35 @@ export default class MangaDotSource implements Delegate {
     this.detailInFlight.clear();
     this.progressStale.clear();
     this.searchCursors.clear();
+    this.searchShared.clear();
+  }
+
+  /** GET /api/search, sharing identical in-flight or very recent requests. */
+  private fetchSearchShared(
+    params: Record<string, Primitive>,
+  ): Promise<SearchResponse> {
+    const key = JSON.stringify(params);
+    const now = Date.now();
+    const existing = this.searchShared.get(key);
+    if (existing && now - existing.at < SEARCH_SHARE_TTL_MS) {
+      return existing.promise;
+    }
+
+    const promise = this.fetchJson<SearchResponse>("/api/search", params);
+    // Failed requests aren't reused.
+    promise.catch(() => {
+      if (this.searchShared.get(key)?.promise === promise) {
+        this.searchShared.delete(key);
+      }
+    });
+
+    this.searchShared.delete(key);
+    if (this.searchShared.size >= MAX_SEARCH_SHARE_SIZE) {
+      const oldest = this.searchShared.keys().next().value;
+      if (oldest !== undefined) this.searchShared.delete(oldest);
+    }
+    this.searchShared.set(key, { at: now, promise });
+    return promise;
   }
 
   private async getSettings(forceRefresh = false): Promise<SourceSettings> {
@@ -756,7 +793,7 @@ export default class MangaDotSource implements Delegate {
       if (settings.bypassAccountFilters) params.filters = "off";
       if (hideAdult) params.hide_adult = "1";
 
-      const data = await this.fetchJson<SearchResponse>("/api/search", params);
+      const data = await this.fetchSearchShared(params);
       const items = (data.manga_list ?? [])
         .map((entry) => parseMangaItem(entry, settings.titleLanguage))
         .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
@@ -792,7 +829,7 @@ export default class MangaDotSource implements Delegate {
       if (settings.bypassAccountFilters) params.filters = "off";
       if (hideAdult) params.hide_adult = "1";
 
-      const data = await this.fetchJson<SearchResponse>("/api/search", params);
+      const data = await this.fetchSearchShared(params);
       const items = (data.manga_list ?? [])
         .map((entry) => parseMangaItem(entry, settings.titleLanguage))
         .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
@@ -1221,7 +1258,7 @@ export default class MangaDotSource implements Delegate {
       }
     }
 
-    const data = await this.fetchJson<SearchResponse>("/api/search", params);
+    const data = await this.fetchSearchShared(params);
     const nextCursor = data.pagination?.next_cursor;
     if (nextCursor) {
       this.storeCursor(`${fingerprint}::${page + 1}`, nextCursor);
