@@ -126,6 +126,9 @@ const MAX_SEARCH_SHARE_SIZE = 30;
 const ACCOUNT_ROWS_FRESH_MS = 30_000;
 const ACCOUNT_ROWS_STALE_MS = 10 * 60_000;
 const LAST_SIGNED_IN_KEY = "last_signed_in";
+// Mid-chapter progress updates are sent at most this often, like the site's
+// reader; opening and finishing a chapter are always sent.
+const PROGRESS_UPDATE_INTERVAL_MS = 30_000;
 
 /**
  * One shared async value: in-flight requests are shared, fresh values reused,
@@ -210,6 +213,12 @@ export default class MangaDotSource implements Delegate {
   private searchCursors = new Map<string, string>();
   private chapterPageCounts = new Map<number, number>();
   private completedUploads = new Set<number>();
+  /** Chapters whose first page turn has sent the view + opened pings. */
+  private openedUploads = new Set<number>();
+  /** Series ID reported by the images endpoint, per chapter/volume upload. */
+  private uploadMangaIds = new Map<number, number>();
+  /** When the last mid-chapter progress update was sent, per chapter. */
+  private lastProgressSentAt = new Map<number, number>();
   private settingsCache: SourceSettings | null = null;
   private settingsInFlight: Promise<SourceSettings> | null = null;
   private sessionCache: { user: SessionUser | null; at: number } | null = null;
@@ -1564,6 +1573,7 @@ export default class MangaDotSource implements Delegate {
         opened: 1,
         mode: "long-strip",
       });
+      this.progressStale.add(String(mangaId));
     } catch {
       // Never interrupt reading on sync failure.
     }
@@ -1573,7 +1583,7 @@ export default class MangaDotSource implements Delegate {
     contentId: string,
     chapterId: string,
   ): Promise<ChapterPage[]> {
-    const { uploadId, segment, source } = parseChapterId(chapterId);
+    const { uploadId, segment } = parseChapterId(chapterId);
     const data = await this.fetchJson<UploadImagesResponse>(
       `/api/${segment}/${uploadId}/images`,
     );
@@ -1582,14 +1592,13 @@ export default class MangaDotSource implements Delegate {
     const mangaId = data.manga?.id ?? Number(contentId);
     if (Number.isFinite(numericId) && numericId > 0) {
       this.storePageCount(numericId, pages.length);
+      // Suwatte also calls this to preload the next chapter, so the view and
+      // "opened" pings wait for the first page turn (see onPageRead).
       this.completedUploads.delete(numericId);
-
-      void this.client
-        .post(`/api/manga/${numericId}/view`, { type: "upload" })
-        .catch(() => {});
-
+      this.openedUploads.delete(numericId);
+      this.lastProgressSentAt.delete(numericId);
       if (Number.isFinite(mangaId) && mangaId > 0) {
-        void this.markChapterOpened(mangaId, numericId, source);
+        this.uploadMangaIds.set(numericId, mangaId);
       }
     }
 
@@ -1657,16 +1666,31 @@ export default class MangaDotSource implements Delegate {
     chapterId: string,
     page: number,
   ): Promise<void> {
+    const parsed = parseChapterId(chapterId);
+    const uploadId = Number(parsed.uploadId);
+    if (!Number.isFinite(uploadId) || uploadId <= 0) return;
+    const mangaId = this.uploadMangaIds.get(uploadId) ?? Number(contentId);
+    if (!Number.isFinite(mangaId)) return;
+
+    // The first page turn is when the chapter is actually being read.
+    const firstTurn = !this.openedUploads.has(uploadId);
+    if (firstTurn) {
+      this.openedUploads.add(uploadId);
+      void this.client
+        .post(`/api/manga/${uploadId}/view`, { type: "upload" })
+        .catch(() => {});
+    }
+
     const [settings, user] = await Promise.all([
       this.getSettings(),
       this.getSessionUser(),
     ]);
     if (!user || !settings.syncReadingProgress) return;
 
-    const mangaId = Number(contentId);
-    const parsed = parseChapterId(chapterId);
-    const uploadId = Number(parsed.uploadId);
-    if (!Number.isFinite(mangaId) || !Number.isFinite(uploadId)) return;
+    if (firstTurn) {
+      await this.markChapterOpened(mangaId, uploadId, parsed.source);
+      this.lastProgressSentAt.set(uploadId, Date.now());
+    }
 
     const currentPage = Math.max(0, Math.floor(page));
     const totalPages = this.chapterPageCounts.get(uploadId);
@@ -1674,8 +1698,19 @@ export default class MangaDotSource implements Delegate {
       totalPages !== undefined && totalPages > 0 && currentPage >= totalPages
         ? 1
         : 0;
+
     if (isCompleted) {
+      // Always sent, once per reading of the chapter.
+      if (this.completedUploads.has(uploadId)) return;
       this.completedUploads.add(uploadId);
+    } else {
+      const lastSent = this.lastProgressSentAt.get(uploadId);
+      if (
+        lastSent !== undefined &&
+        Date.now() - lastSent < PROGRESS_UPDATE_INTERVAL_MS
+      ) {
+        return;
+      }
     }
 
     const payload: Record<string, number | string> = {
@@ -1692,6 +1727,7 @@ export default class MangaDotSource implements Delegate {
 
     try {
       await this.client.put("/api/progress", payload);
+      this.lastProgressSentAt.set(uploadId, Date.now());
       this.progressStale.add(contentId);
     } catch {
       // Never interrupt reading on sync failure.

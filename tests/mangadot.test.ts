@@ -712,7 +712,24 @@ describe("MangaDotSource", () => {
       read: true,
     });
 
+    // First page turn marks the chapter opened; mid-chapter updates are
+    // then sent at most every 30 seconds.
+    await validated.onPageRead!("2688", "ch:3578186", 3);
+    expect(putSpy).toHaveBeenLastCalledWith("/api/progress", {
+      chapter_id: 3578186,
+      manga_id: 2688,
+      source: "user",
+      current_page: 0,
+      opened: 1,
+      mode: "long-strip",
+    });
+    putSpy.mockClear();
+    await validated.onPageRead!("2688", "ch:3578186", 5);
+    expect(putSpy).not.toHaveBeenCalled();
+    const readStart = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(readStart + 30_000);
     await validated.onPageRead!("2688", "ch:3578186", 12);
+    clock.mockRestore();
     expect(putSpy).toHaveBeenCalledWith("/api/progress", {
       chapter_id: 3578186,
       manga_id: 2688,
@@ -968,10 +985,14 @@ describe("MangaDotSource", () => {
     const pages = await validated.getChapterPages!("2688", "ch:imported:9001");
     expect(pages).toHaveLength(2);
     expect(getSpy).toHaveBeenCalledWith("/api/chapters/9001/images", undefined);
-    expect(postSpy).toHaveBeenCalledWith("/api/manga/9001/view", { type: "upload" });
-
-    // Allow background opened: 1 call to settle
+    // Suwatte also calls getChapterPages to preload the next chapter, so
+    // nothing is reported until a page is actually turned.
     await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(postSpy).not.toHaveBeenCalled();
+    expect(putSpy).not.toHaveBeenCalled();
+
+    await validated.onPageRead!("2688", "ch:imported:9001", 1);
+    expect(postSpy).toHaveBeenCalledWith("/api/manga/9001/view", { type: "upload" });
     expect(putSpy).toHaveBeenCalledWith("/api/progress", {
       chapter_id: 9001,
       manga_id: 2688,
@@ -981,16 +1002,21 @@ describe("MangaDotSource", () => {
       mode: "long-strip",
     });
 
-    await validated.onPageRead!("2688", "ch:imported:9001", 1);
+    // Finishing is sent right away, once, even within the 30 second window.
+    putSpy.mockClear();
+    await validated.onPageRead!("2688", "ch:imported:9001", 2);
+    await validated.onPageRead!("2688", "ch:imported:9001", 2);
+    expect(putSpy).toHaveBeenCalledTimes(1);
     expect(putSpy).toHaveBeenCalledWith("/api/progress", {
       chapter_id: 9001,
       manga_id: 2688,
       source: "imported",
-      current_page: 1,
+      current_page: 2,
       total_pages: 2,
-      is_completed: 0,
+      is_completed: 1,
       mode: "long-strip",
     });
+    expect(postSpy).toHaveBeenCalledTimes(1);
   });
 
   it("supports Demographics, Year Range, and full Min Rating search filters", async () => {
