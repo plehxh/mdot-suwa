@@ -95,6 +95,7 @@ import type {
   HomePageLoaderData,
   MangaDetailLoaderData,
   MangaItemsResponse,
+  MangaSummary,
   SearchResponse,
   SectionResponse,
   StatusMapResponse,
@@ -120,6 +121,71 @@ const PROGRESS_CACHE_TTL_MS = 15_000;
 // /api/search requests share one response for a few seconds.
 const SEARCH_SHARE_TTL_MS = 10_000;
 const MAX_SEARCH_SHARE_SIZE = 30;
+// Signed-in Home rows (/_root.data, following reads): reused while fresh,
+// shown from cache and refreshed in the background while merely stale.
+const ACCOUNT_ROWS_FRESH_MS = 30_000;
+const ACCOUNT_ROWS_STALE_MS = 10 * 60_000;
+const LAST_SIGNED_IN_KEY = "last_signed_in";
+
+/**
+ * One shared async value: in-flight requests are shared, fresh values reused,
+ * and `get` serves a stale value immediately while refreshing it.
+ */
+class SharedValue<T> {
+  private key: string | null = null;
+  private value: { data: T; at: number } | null = null;
+  private inFlight: Promise<T> | null = null;
+
+  constructor(
+    private readonly freshMs: number,
+    private readonly staleMs: number,
+  ) {}
+
+  clear(): void {
+    this.key = null;
+    this.value = null;
+    this.inFlight = null;
+  }
+
+  /** Fetches unless the value is fresh or a fetch is already running. */
+  refresh(key: string, fetcher: () => Promise<T>): Promise<T> {
+    if (this.key !== key) {
+      this.clear();
+      this.key = key;
+    }
+    if (this.value && Date.now() - this.value.at < this.freshMs) {
+      return Promise.resolve(this.value.data);
+    }
+    if (this.inFlight) return this.inFlight;
+
+    const request: Promise<T> = fetcher().then(
+      (data) => {
+        if (this.inFlight === request) {
+          this.value = { data, at: Date.now() };
+          this.inFlight = null;
+        }
+        return data;
+      },
+      (error: unknown) => {
+        if (this.inFlight === request) this.inFlight = null;
+        throw error;
+      },
+    );
+    this.inFlight = request;
+    return request;
+  }
+
+  /** Like refresh, but answers with a stale value right away when it has one. */
+  get(key: string, fetcher: () => Promise<T>): Promise<T> {
+    const request = this.refresh(key, fetcher);
+    const cached = this.value;
+    if (this.key === key && cached && Date.now() - cached.at < this.staleMs) {
+      request.catch(() => undefined);
+      return Promise.resolve(cached.data);
+    }
+    return request;
+  }
+}
 
 export default class MangaDotSource implements Delegate {
   static info: SourceInfo = {
@@ -160,6 +226,15 @@ export default class MangaDotSource implements Delegate {
   private detailInFlight = new Map<string, Promise<MangaDetailLoaderData>>();
   /** Series whose cached progress is outdated by a progress write. */
   private progressStale = new Set<string>();
+  private accountRows = new SharedValue<
+    ReturnType<typeof extractAccountHomeRows>
+  >(ACCOUNT_ROWS_FRESH_MS, ACCOUNT_ROWS_STALE_MS);
+  private followingReads = new SharedValue<MangaSummary[]>(
+    ACCOUNT_ROWS_FRESH_MS,
+    ACCOUNT_ROWS_STALE_MS,
+  );
+  /** Whether the last session check found a signed-in user (persisted). */
+  private lastSignedIn: boolean | null = null;
   private searchShared = new Map<
     string,
     { at: number; promise: Promise<SearchResponse> }
@@ -183,6 +258,8 @@ export default class MangaDotSource implements Delegate {
     this.progressStale.clear();
     this.searchCursors.clear();
     this.searchShared.clear();
+    this.accountRows.clear();
+    this.followingReads.clear();
   }
 
   /** GET /api/search, sharing identical in-flight or very recent requests. */
@@ -381,22 +458,60 @@ export default class MangaDotSource implements Delegate {
     });
   }
 
-  private async fetchFollowingReads(
-    settings: SourceSettings,
-    hideAdult: boolean,
-  ): Promise<Item[]> {
-    try {
+  private fetchFollowingReadsRaw(): Promise<MangaSummary[]> {
+    return this.followingReads.get("following", async () => {
       const data = await this.fetchJson<MangaItemsResponse>(
         "/api/discovery/following-reads",
         { limit: 30 },
       );
-      return (data.items ?? [])
-        .filter((entry) => entry.id != null || entry.manga_id != null)
-        .map((entry) => parseMangaItem(entry, settings.titleLanguage))
-        .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
-    } catch {
-      return [];
-    }
+      return data.items ?? [];
+    });
+  }
+
+  private fetchAccountRows(
+    hideAdult: boolean,
+  ): Promise<ReturnType<typeof extractAccountHomeRows>> {
+    const adult = hideAdult ? "0" : "both";
+    return this.accountRows.get(adult, async () => {
+      const decoded = await this.fetchTurboRoute<{
+        "pages/HomePage"?: { data?: HomePageLoaderData };
+      }>("/_root.data", { adult, _routes: "pages/HomePage" });
+      return extractAccountHomeRows(decoded["pages/HomePage"]?.data);
+    });
+  }
+
+  private async wasSignedIn(): Promise<boolean> {
+    if (this.sessionCache) return Boolean(this.sessionCache.user);
+    if (this.lastSignedIn !== null) return this.lastSignedIn;
+    if (typeof ObjectStore === "undefined") return false;
+    const stored = await ObjectStore.boolean(LAST_SIGNED_IN_KEY).catch(
+      () => null,
+    );
+    this.lastSignedIn = stored === true;
+    return this.lastSignedIn;
+  }
+
+  private async rememberSignedIn(signedIn: boolean): Promise<void> {
+    if (this.lastSignedIn === signedIn) return;
+    this.lastSignedIn = signedIn;
+    if (typeof ObjectStore === "undefined") return;
+    await ObjectStore.set(LAST_SIGNED_IN_KEY, signedIn).catch(() => undefined);
+  }
+
+  /**
+   * Starts loading signed-in Home rows while getHomePage waits on the session
+   * check, so getItemPage rarely has to wait for them. Skipped for guests.
+   */
+  private prefetchAccountRows(): void {
+    void (async () => {
+      if (!(await this.wasSignedIn())) return;
+      const settings = await this.getSettings();
+      const hideAdult = await this.shouldHideAdult(settings);
+      await Promise.all([
+        this.fetchAccountRows(hideAdult),
+        this.fetchFollowingReadsRaw(),
+      ]);
+    })().catch(() => undefined);
   }
 
   private async fetchAccountHomeSections(
@@ -404,28 +519,21 @@ export default class MangaDotSource implements Delegate {
     hideAdult: boolean,
   ): Promise<ItemPageResponse["sections"]> {
     try {
-      const [decoded, followingItems, statusMap] = await Promise.all([
-        this.fetchTurboRoute<{
-          "pages/HomePage"?: { data?: HomePageLoaderData };
-        }>("/_root.data", {
-          adult: hideAdult ? "0" : "both",
-          _routes: "pages/HomePage",
-        }),
-        this.fetchFollowingReads(settings, hideAdult),
+      const [accountRows, followingEntries, statusMap] = await Promise.all([
+        this.fetchAccountRows(hideAdult),
+        this.fetchFollowingReadsRaw().catch(() => [] as MangaSummary[]),
         this.getStatusMap(),
       ]);
-
-      const accountRows = extractAccountHomeRows(
-        decoded["pages/HomePage"]?.data,
-      );
       if (!accountRows.authenticated) return [];
 
+      const keepItem = (item: Item) =>
+        !hideAdult || item.rating !== ContentRating.MATURE;
       const sections: ItemPageResponse["sections"] = [];
 
       const historyItems = this.applyStatusBadges(
         accountRows.history
           .map((entry) => parseHistoryItem(entry, settings.titleLanguage))
-          .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE),
+          .filter(keepItem),
         statusMap,
       );
       if (historyItems.length > 0) {
@@ -439,7 +547,7 @@ export default class MangaDotSource implements Delegate {
 
       const bookmarkItems = accountRows.bookmarkUpdates
         .map((entry) => parseBookmarkUpdateItem(entry, settings.titleLanguage))
-        .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
+        .filter(keepItem);
       if (bookmarkItems.length > 0) {
         sections.push({
           id: "bookmark_updates",
@@ -453,7 +561,7 @@ export default class MangaDotSource implements Delegate {
       const forYouItems = this.applyStatusBadges(
         accountRows.forYou
           .map((entry) => parseMangaItem(entry, settings.titleLanguage))
-          .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE),
+          .filter(keepItem),
         statusMap,
       );
       if (forYouItems.length > 0) {
@@ -467,14 +575,20 @@ export default class MangaDotSource implements Delegate {
         });
       }
 
-      const badgedFollowing = this.applyStatusBadges(followingItems, statusMap);
-      if (badgedFollowing.length > 0) {
+      const followingItems = this.applyStatusBadges(
+        followingEntries
+          .filter((entry) => entry.id != null || entry.manga_id != null)
+          .map((entry) => parseMangaItem(entry, settings.titleLanguage))
+          .filter(keepItem),
+        statusMap,
+      );
+      if (followingItems.length > 0) {
         sections.push({
           id: "following_reads",
           title: "Following Reads",
           subtitle: "What people you follow are reading",
           style: PageSectionStyle.DEFAULT,
-          items: badgedFollowing,
+          items: followingItems,
         });
       }
 
@@ -572,7 +686,9 @@ export default class MangaDotSource implements Delegate {
   }
 
   async getHomePage(): Promise<HomePage> {
+    this.prefetchAccountRows();
     const user = await this.getSessionUser();
+    void this.rememberSignedIn(Boolean(user));
     const feeds: HomePage["feeds"] = [
       {
         id: "home",
@@ -654,7 +770,7 @@ export default class MangaDotSource implements Delegate {
       this.shouldHideAdult(settings),
       this.getSessionUser(),
     ]);
-
+    // Usually already loaded by the prefetch started in getHomePage.
     const accountSections = user
       ? await this.fetchAccountHomeSections(settings, hideAdult)
       : [];
