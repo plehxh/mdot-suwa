@@ -137,7 +137,12 @@ export function parseBookmarkUpdateItem(
   entry: BookmarkUpdateEntry,
   titleLanguage: TitleLanguage,
 ): Item {
-  const coverImage = resolveUrl(entry.cover);
+  // Bookmark updates sometimes give a bare file name ("123_abc.webp") that
+  // lives under /uploads/, unlike the "uploads/..." paths elsewhere.
+  const cover = entry.cover?.trim();
+  const coverImage = resolveUrl(
+    cover && !cover.includes("/") ? `/uploads/${cover}` : cover,
+  );
   const parts: string[] = [];
   const lastChapter = entry.last_chapter?.number;
   if (lastChapter !== undefined && lastChapter !== null && lastChapter !== "") {

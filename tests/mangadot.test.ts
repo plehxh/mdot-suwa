@@ -9,7 +9,7 @@ import emulate, {
 } from "@suwatte/toolchain/emulator";
 import { wrapDelegateWithValidation } from "@suwatte/toolchain/validate";
 import { ContentRating, ContentStatus, ContentType, ReadingMode, TrackStatus } from "@suwatte/toolchain/types";
-import { parseCompletedChapters } from "../src/sources/mangadot/account.js";
+import { parseBookmarkUpdateItem, parseCompletedChapters } from "../src/sources/mangadot/account.js";
 import MangaDotSource from "../src/sources/mangadot/index.js";
 import { parseMangaContent } from "../src/sources/mangadot/parsers.js";
 import { DEFAULT_SETTINGS } from "../src/sources/mangadot/settings.js";
@@ -1344,6 +1344,18 @@ describe("MangaDotSource", () => {
     // Different requests are not merged.
     await validated.getItemList({ key: "completed" }, 1);
     expect(searchCalls()).toBe(2);
+  });
+
+  it("resolves bare bookmark update cover file names under /uploads/", () => {
+    const cover = (value: string) =>
+      parseBookmarkUpdateItem({ id: 1, title: "T", cover: value }, "en").coverImage;
+    expect(cover("1797620166_827a339fa7cf.webp")).toBe(
+      "https://mangadot.net/uploads/1797620166_827a339fa7cf.webp",
+    );
+    expect(cover("uploads/cover_80072bba61064aeb.webp")).toBe(
+      "https://mangadot.net/uploads/cover_80072bba61064aeb.webp",
+    );
+    expect(cover("/uploads/covers/x.jpg")).toBe("https://mangadot.net/uploads/covers/x.jpg");
   });
 
   it("parses real captured HAR payloads when local test HAR is present", async () => {
