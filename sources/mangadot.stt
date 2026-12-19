@@ -1,0 +1,4000 @@
+"use httpclient";
+var global = globalThis;
+"use strict";
+var SourcePackage = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+  var __esm = (fn, res) => function __init() {
+    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+  };
+  var __commonJS = (cb, mod) => function __require() {
+    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+  };
+  var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+
+  // node_modules/.pnpm/esbuild-plugins-node-modules-polyfill@1.8.3_esbuild@0.25.12/node_modules/esbuild-plugins-node-modules-polyfill/globals/process.js
+  var init_process = __esm({
+    "node_modules/.pnpm/esbuild-plugins-node-modules-polyfill@1.8.3_esbuild@0.25.12/node_modules/esbuild-plugins-node-modules-polyfill/globals/process.js"() {
+    }
+  });
+
+  // node_modules/.pnpm/esbuild-plugins-node-modules-polyfill@1.8.3_esbuild@0.25.12/node_modules/esbuild-plugins-node-modules-polyfill/globals/Buffer.js
+  var init_Buffer = __esm({
+    "node_modules/.pnpm/esbuild-plugins-node-modules-polyfill@1.8.3_esbuild@0.25.12/node_modules/esbuild-plugins-node-modules-polyfill/globals/Buffer.js"() {
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/runtime/index.js
+  var require_runtime = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/runtime/index.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.instantiateSource = exports.buildVariantMetadata = exports.readSourceVariants = exports.readSourceInfo = exports.normalizeSourceEntry = exports.resolveDefaultExport = void 0;
+      var resolveDefaultExport = (sourceModule) => {
+        const value = sourceModule;
+        const resolved = typeof value === "object" && value !== null && "default" in value ? value.default : value;
+        if (typeof resolved !== "function" || !("info" in resolved)) {
+          throw new Error("Default export must be a class with a static 'info' property");
+        }
+        return resolved;
+      };
+      exports.resolveDefaultExport = resolveDefaultExport;
+      exports.normalizeSourceEntry = exports.resolveDefaultExport;
+      var readSourceInfo = (cls) => {
+        const info = cls.info;
+        if (!info || typeof info !== "object" || !info.id) {
+          throw new Error("Source class must have a static 'info' property with at least an 'id'");
+        }
+        return info;
+      };
+      exports.readSourceInfo = readSourceInfo;
+      var readSourceVariants = (cls) => {
+        const variants = cls.variants;
+        if (Array.isArray(variants) && variants.length > 0) {
+          return variants;
+        }
+        return [
+          {
+            id: cls.info.id,
+            name: cls.info.name,
+            languages: cls.info.languages
+          }
+        ];
+      };
+      exports.readSourceVariants = readSourceVariants;
+      var buildVariantMetadata = (info, variant) => {
+        var _a, _b, _c;
+        return {
+          ...info,
+          id: (_a = variant.id) != null ? _a : info.id,
+          name: (_b = variant.name) != null ? _b : info.name,
+          languages: (_c = variant.languages) != null ? _c : info.languages
+        };
+      };
+      exports.buildVariantMetadata = buildVariantMetadata;
+      var instantiateSource = (cls, variant) => {
+        return new cls(variant == null ? void 0 : variant.args);
+      };
+      exports.instantiateSource = instantiateSource;
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/networking/builder.js
+  var require_builder = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/networking/builder.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.NetworkClientBuilder = void 0;
+      var NetworkClientBuilder = class {
+        constructor() {
+          // Array of functions that transform requests
+          __publicField(this, "requestTransformers", []);
+          // Array of functions that transform responses
+          __publicField(this, "responseTransformers", []);
+          // Object representing HTTP headers, where each key-value pair represents a header
+          __publicField(this, "headers", {});
+          // Array of cookies
+          __publicField(this, "cookies", []);
+          // The maximum time to wait for a request to complete, in milliseconds
+          __publicField(this, "timeout");
+          // The number of requests allowed per second
+          __publicField(this, "requestsPerSecond");
+          // A function that determines whether a status code is considered successful
+          __publicField(this, "statusValidator");
+          // The maximum number of retries for a request
+          __publicField(this, "maxRetries");
+        }
+        /**
+         * Sets the rate limit for the NetworkClient.
+         *
+         * @param requests - The maximum number of requests to make per interval.
+         * @param interval - The length of the rate limiting interval in seconds.
+         * @returns The builder, to allow for method chaining.
+         */
+        setRateLimit(requests, interval) {
+          this.requestsPerSecond = requests / interval;
+          return this;
+        }
+        /**
+         * Adds a request interceptor to the NetworkClient.
+         *
+         * @param transformer - The interceptor to add. This should be a function that takes a request and modifies it in some way.
+         * @returns The builder, to allow for method chaining.
+         */
+        addRequestInterceptor(transformer) {
+          this.requestTransformers.push(transformer);
+          return this;
+        }
+        /**
+         * Adds a response interceptor to the NetworkClient.
+         *
+         * @param transformer - The interceptor to add. This should be a function that takes a response and modifies it in some way.
+         * @returns The builder, to allow for method chaining.
+         */
+        addResponseInterceptor(transformer) {
+          this.responseTransformers.push(transformer);
+          return this;
+        }
+        /**
+         * Sets the authorization token for the NetworkClient.
+         *
+         * @param token - The token to be included in the Authorization header of every request.
+         * @returns The builder, to allow for method chaining.
+         */
+        setAuthorizationToken(token) {
+          return this.addHeader("Authorization", token);
+        }
+        /**
+         * Sets the status validator for the NetworkClient.
+         *
+         * @param validator - A function that takes a status code and returns true if it is considered successful.
+         * @returns The builder, to allow for method chaining.
+         */
+        setStatusValidator(validator) {
+          this.statusValidator = validator;
+          return this;
+        }
+        /**
+         * Sets the timeout for requests made by the NetworkClient.
+         *
+         * @param timeout - The maximum time to wait for a request to complete, in milliseconds.
+         * @returns The builder, to allow for method chaining.
+         */
+        setTimeout(timeout) {
+          this.timeout = timeout;
+          return this;
+        }
+        /**
+         * Sets the maximum number of retries for this request by the NetworkClient.
+         *
+         * @param retries - The maximum number of retries for this request
+         * @returns The builder, to allow for method chaining.
+         */
+        setMaxRetries(retries) {
+          this.maxRetries = retries;
+          return this;
+        }
+        /**
+         * Sets a header for the NetworkClient.
+         *
+         * @param key - The name of the header
+         * @param value - The value of the header
+         * @returns The builder, to allow for method chaining.
+         */
+        addHeader(key, value) {
+          this.headers[key] = value;
+          return this;
+        }
+        /**
+         * Sets a cookie for the NetworkClient.
+         *
+         * @param cookie - The cookie to be included in every request.
+         * @returns The builder, to allow for method chaining.
+         */
+        addCookie(cookie) {
+          this.cookies.push(cookie);
+          return this;
+        }
+        /**
+         * Builds a NetworkClient using the parameters set on the builder.
+         *
+         * @returns A NetworkClient with the configured parameters.
+         */
+        build() {
+          return new NetworkClient(this);
+        }
+      };
+      exports.NetworkClientBuilder = NetworkClientBuilder;
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/networking/client.js
+  var require_client = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/networking/client.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/networking/http.js
+  var require_http = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/networking/http.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/networking/request.js
+  var require_request = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/networking/request.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/networking/response.js
+  var require_response = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/networking/response.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/networking/transformer.js
+  var require_transformer = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/networking/transformer.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/networking/index.js
+  var require_networking = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/networking/index.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m, k, k2) {
+        if (k2 === void 0) k2 = k;
+        var desc = Object.getOwnPropertyDescriptor(m, k);
+        if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+          desc = { enumerable: true, get: function() {
+            return m[k];
+          } };
+        }
+        Object.defineProperty(o, k2, desc);
+      }) : (function(o, m, k, k2) {
+        if (k2 === void 0) k2 = k;
+        o[k2] = m[k];
+      }));
+      var __exportStar = exports && exports.__exportStar || function(m, exports2) {
+        for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports2, p)) __createBinding(exports2, m, p);
+      };
+      Object.defineProperty(exports, "__esModule", { value: true });
+      __exportStar(require_builder(), exports);
+      __exportStar(require_client(), exports);
+      __exportStar(require_http(), exports);
+      __exportStar(require_request(), exports);
+      __exportStar(require_response(), exports);
+      __exportStar(require_transformer(), exports);
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/native.js
+  var require_native = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/native.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/destination.js
+  var require_destination = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/destination.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.URLDestination = URLDestination;
+      exports.ContentDestination = ContentDestination;
+      exports.ItemPageDestination = ItemPageDestination;
+      exports.ChapterDestination = ChapterDestination;
+      exports.ItemListDestination = ItemListDestination;
+      exports.SearchDestination = SearchDestination;
+      exports.NoDestination = NoDestination;
+      function URLDestination(props, title = null) {
+        return {
+          url: {
+            props,
+            title
+          }
+        };
+      }
+      function ContentDestination(props, title = null) {
+        return {
+          content: {
+            props,
+            title
+          }
+        };
+      }
+      function ItemPageDestination(props, title = null) {
+        return {
+          page: {
+            props,
+            title
+          }
+        };
+      }
+      function ChapterDestination(props) {
+        return {
+          chapter: {
+            props
+          }
+        };
+      }
+      function ItemListDestination(props, title = null) {
+        return {
+          list: {
+            props,
+            title
+          }
+        };
+      }
+      function SearchDestination(props, title = null) {
+        return {
+          search: {
+            props,
+            title
+          }
+        };
+      }
+      function NoDestination() {
+        return {
+          empty: {
+            props: {}
+          }
+        };
+      }
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/chapter.js
+  var require_chapter = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/chapter.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.ChapterLockedError = exports.ChapterUnavailableError = exports.SOURCE_CHAPTER_TEXT_LIMITS = exports.SourceChapterTextFormat = exports.AcquisitionFormat = void 0;
+      var AcquisitionFormat;
+      (function(AcquisitionFormat2) {
+        AcquisitionFormat2["CBZ"] = "cbz";
+        AcquisitionFormat2["CBR"] = "cbr";
+        AcquisitionFormat2["EPUB"] = "epub";
+        AcquisitionFormat2["PDF"] = "pdf";
+      })(AcquisitionFormat || (exports.AcquisitionFormat = AcquisitionFormat = {}));
+      var SourceChapterTextFormat;
+      (function(SourceChapterTextFormat2) {
+        SourceChapterTextFormat2["HTML"] = "html";
+        SourceChapterTextFormat2["PLAIN_TEXT"] = "plainText";
+      })(SourceChapterTextFormat || (exports.SourceChapterTextFormat = SourceChapterTextFormat = {}));
+      exports.SOURCE_CHAPTER_TEXT_LIMITS = Object.freeze({
+        bridgePayload: 4 * 1024 * 1024,
+        body: 2 * 1024 * 1024,
+        resources: 512,
+        resourceHref: 2048,
+        resourceURL: 8192,
+        resourceMediaType: 256
+      });
+      var ChapterUnavailableError = class extends Error {
+        constructor(message = "Chapter content is unavailable.") {
+          super(message);
+          this.name = "ChapterUnavailable";
+        }
+      };
+      exports.ChapterUnavailableError = ChapterUnavailableError;
+      var ChapterLockedError = class extends Error {
+        constructor(message = "Chapter content is locked.") {
+          super(message);
+          this.name = "ChapterLocked";
+        }
+      };
+      exports.ChapterLockedError = ChapterLockedError;
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/configuration.js
+  var require_configuration = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/configuration.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/content.js
+  var require_content = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/content.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.ContentRating = exports.TrackStatus = exports.ReadingMode = exports.ContentType = exports.ContentStatus = void 0;
+      var ContentStatus;
+      (function(ContentStatus2) {
+        ContentStatus2[ContentStatus2["UNKNOWN"] = 0] = "UNKNOWN";
+        ContentStatus2[ContentStatus2["ONGOING"] = 1] = "ONGOING";
+        ContentStatus2[ContentStatus2["COMPLETED"] = 2] = "COMPLETED";
+        ContentStatus2[ContentStatus2["CANCELLED"] = 3] = "CANCELLED";
+        ContentStatus2[ContentStatus2["HIATUS"] = 4] = "HIATUS";
+      })(ContentStatus || (exports.ContentStatus = ContentStatus = {}));
+      var ContentType;
+      (function(ContentType2) {
+        ContentType2[ContentType2["MANGA"] = 0] = "MANGA";
+        ContentType2[ContentType2["MANHUA"] = 1] = "MANHUA";
+        ContentType2[ContentType2["MANHWA"] = 2] = "MANHWA";
+        ContentType2[ContentType2["COMIC"] = 3] = "COMIC";
+        ContentType2[ContentType2["NOVEL"] = 4] = "NOVEL";
+      })(ContentType || (exports.ContentType = ContentType = {}));
+      var ReadingMode;
+      (function(ReadingMode2) {
+        ReadingMode2[ReadingMode2["PAGED_MANGA"] = 0] = "PAGED_MANGA";
+        ReadingMode2[ReadingMode2["PAGED_COMIC"] = 1] = "PAGED_COMIC";
+        ReadingMode2[ReadingMode2["PAGED_VERTICAL"] = 2] = "PAGED_VERTICAL";
+        ReadingMode2[ReadingMode2["VERTICAL"] = 3] = "VERTICAL";
+      })(ReadingMode || (exports.ReadingMode = ReadingMode = {}));
+      var TrackStatus;
+      (function(TrackStatus2) {
+        TrackStatus2[TrackStatus2["UNTRACKED"] = 0] = "UNTRACKED";
+        TrackStatus2[TrackStatus2["READING"] = 1] = "READING";
+        TrackStatus2[TrackStatus2["PLANNING"] = 2] = "PLANNING";
+        TrackStatus2[TrackStatus2["COMPLETED"] = 3] = "COMPLETED";
+        TrackStatus2[TrackStatus2["PAUSED"] = 4] = "PAUSED";
+        TrackStatus2[TrackStatus2["DROPPED"] = 5] = "DROPPED";
+        TrackStatus2[TrackStatus2["REPEATING"] = 6] = "REPEATING";
+      })(TrackStatus || (exports.TrackStatus = TrackStatus = {}));
+      var ContentRating;
+      (function(ContentRating2) {
+        ContentRating2[ContentRating2["EVERYONE"] = 0] = "EVERYONE";
+        ContentRating2[ContentRating2["SUGGESTIVE"] = 1] = "SUGGESTIVE";
+        ContentRating2[ContentRating2["MATURE"] = 2] = "MATURE";
+        ContentRating2[ContentRating2["UNKNOWN"] = 3] = "UNKNOWN";
+      })(ContentRating || (exports.ContentRating = ContentRating = {}));
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/item.js
+  var require_item = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/item.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/page.js
+  var require_page = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/page.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.PageSectionStyle = void 0;
+      var PageSectionStyle;
+      (function(PageSectionStyle2) {
+        PageSectionStyle2[PageSectionStyle2["DEFAULT"] = 0] = "DEFAULT";
+        PageSectionStyle2[PageSectionStyle2["DETAIL_VERTICAL"] = 1] = "DETAIL_VERTICAL";
+        PageSectionStyle2[PageSectionStyle2["DETAIL_HORIZONTAL"] = 2] = "DETAIL_HORIZONTAL";
+        PageSectionStyle2[PageSectionStyle2["GALLERY"] = 3] = "GALLERY";
+        PageSectionStyle2[PageSectionStyle2["LIST"] = 4] = "LIST";
+        PageSectionStyle2[PageSectionStyle2["GRID"] = 5] = "GRID";
+        PageSectionStyle2[PageSectionStyle2["TAG_GRID"] = 6] = "TAG_GRID";
+        PageSectionStyle2[PageSectionStyle2["TAG_LIST"] = 7] = "TAG_LIST";
+        PageSectionStyle2[PageSectionStyle2["BANNER"] = 8] = "BANNER";
+        PageSectionStyle2[PageSectionStyle2["HIGHLIGHT"] = 9] = "HIGHLIGHT";
+        PageSectionStyle2[PageSectionStyle2["READABLE"] = 10] = "READABLE";
+        PageSectionStyle2[PageSectionStyle2["MOSAIC"] = 11] = "MOSAIC";
+        PageSectionStyle2[PageSectionStyle2["RANKED"] = 12] = "RANKED";
+        PageSectionStyle2[PageSectionStyle2["STORY_RAIL"] = 13] = "STORY_RAIL";
+        PageSectionStyle2[PageSectionStyle2["EDITORIAL"] = 14] = "EDITORIAL";
+        PageSectionStyle2[PageSectionStyle2["THREE_STACK"] = 15] = "THREE_STACK";
+        PageSectionStyle2[PageSectionStyle2["WINDOWPANE"] = 16] = "WINDOWPANE";
+        PageSectionStyle2[PageSectionStyle2["SIDECAR"] = 17] = "SIDECAR";
+        PageSectionStyle2[PageSectionStyle2["DUET"] = 18] = "DUET";
+        PageSectionStyle2[PageSectionStyle2["TAPESTRY"] = 19] = "TAPESTRY";
+      })(PageSectionStyle || (exports.PageSectionStyle = PageSectionStyle = {}));
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/librarySync.js
+  var require_librarySync = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/librarySync.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/delegate.js
+  var require_delegate = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/delegate.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/tag.js
+  var require_tag = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/tag.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/updates.js
+  var require_updates = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/updates.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/source.js
+  var require_source = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/source.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/filter.js
+  var require_filter = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/filter.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.ToggleFilter = ToggleFilter;
+      exports.TextFilter = TextFilter;
+      exports.PickerFilter = PickerFilter;
+      exports.SelectFilter = SelectFilter;
+      exports.SearchFilter = SearchFilter;
+      function ToggleFilter() {
+        return {
+          toggle: {
+            props: true
+          }
+        };
+      }
+      function TextFilter() {
+        return {
+          text: {
+            props: true
+          }
+        };
+      }
+      function PickerFilter(props) {
+        return {
+          picker: {
+            props
+          }
+        };
+      }
+      function SelectFilter(options, exclude = false) {
+        return {
+          select: {
+            props: {
+              options,
+              exclude
+            }
+          }
+        };
+      }
+      function SearchFilter(id, title, kind, subtitle) {
+        return {
+          id,
+          title,
+          subtitle,
+          kind
+        };
+      }
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/search.js
+  var require_search = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/search.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/form.js
+  var require_form = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/form.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.UIKeyboardType = void 0;
+      exports.UIToggle = UIToggle;
+      exports.UIDatePicker = UIDatePicker;
+      exports.UIPicker = UIPicker;
+      exports.UISelect = UISelect;
+      exports.UIStepper = UIStepper;
+      exports.UISlider = UISlider;
+      exports.UITextField = UITextField;
+      exports.UIWebViewButton = UIWebViewButton;
+      exports.UIOAuthButton = UIOAuthButton;
+      exports.UIButton = UIButton;
+      exports.UIText = UIText;
+      var UIKeyboardType;
+      (function(UIKeyboardType2) {
+        UIKeyboardType2[UIKeyboardType2["ALPHANUMERIC"] = 0] = "ALPHANUMERIC";
+        UIKeyboardType2[UIKeyboardType2["EMAIL"] = 1] = "EMAIL";
+        UIKeyboardType2[UIKeyboardType2["NUMERIC"] = 2] = "NUMERIC";
+        UIKeyboardType2[UIKeyboardType2["NUMERIC_DECIMAL"] = 3] = "NUMERIC_DECIMAL";
+      })(UIKeyboardType || (exports.UIKeyboardType = UIKeyboardType = {}));
+      function UIToggle(props) {
+        return {
+          toggle: { props }
+        };
+      }
+      function UIDatePicker(props) {
+        return {
+          datepicker: { props }
+        };
+      }
+      function UIPicker(props) {
+        return {
+          picker: { props }
+        };
+      }
+      function UISelect(props) {
+        return {
+          select: {
+            props
+          }
+        };
+      }
+      function UIStepper(props) {
+        return {
+          stepper: { props }
+        };
+      }
+      function UISlider(props) {
+        return {
+          stepper: { props: { ...props, style: "slider" } }
+        };
+      }
+      function UITextField(props) {
+        return {
+          textfield: { props }
+        };
+      }
+      function UIWebViewButton(props) {
+        return {
+          webview: {
+            props
+          }
+        };
+      }
+      function UIOAuthButton(props) {
+        return {
+          oauth: {
+            props
+          }
+        };
+      }
+      function UIButton(props) {
+        return {
+          button: { props }
+        };
+      }
+      function UIText(props) {
+        return {
+          text: { props }
+        };
+      }
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/image.js
+  var require_image = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/image.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/error.js
+  var require_error = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/error.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.SourceError = void 0;
+      var SourceError = class extends Error {
+        constructor(kind, message, options = {}) {
+          super(message != null ? message : "");
+          __publicField(this, "kind");
+          __publicField(this, "retryAfter");
+          this.name = "SourceError";
+          this.kind = kind;
+          if (options.retryAfter !== void 0)
+            this.retryAfter = options.retryAfter;
+        }
+      };
+      exports.SourceError = SourceError;
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/index.js
+  var require_source2 = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/source/index.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m, k, k2) {
+        if (k2 === void 0) k2 = k;
+        var desc = Object.getOwnPropertyDescriptor(m, k);
+        if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+          desc = { enumerable: true, get: function() {
+            return m[k];
+          } };
+        }
+        Object.defineProperty(o, k2, desc);
+      }) : (function(o, m, k, k2) {
+        if (k2 === void 0) k2 = k;
+        o[k2] = m[k];
+      }));
+      var __exportStar = exports && exports.__exportStar || function(m, exports2) {
+        for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports2, p)) __createBinding(exports2, m, p);
+      };
+      Object.defineProperty(exports, "__esModule", { value: true });
+      __exportStar(require_destination(), exports);
+      __exportStar(require_chapter(), exports);
+      __exportStar(require_configuration(), exports);
+      __exportStar(require_content(), exports);
+      __exportStar(require_item(), exports);
+      __exportStar(require_page(), exports);
+      __exportStar(require_librarySync(), exports);
+      __exportStar(require_delegate(), exports);
+      __exportStar(require_tag(), exports);
+      __exportStar(require_updates(), exports);
+      __exportStar(require_source(), exports);
+      __exportStar(require_filter(), exports);
+      __exportStar(require_search(), exports);
+      __exportStar(require_form(), exports);
+      __exportStar(require_image(), exports);
+      __exportStar(require_error(), exports);
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/store.js
+  var require_store = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/store.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.appSupports = appSupports;
+      async function appSupports(feature) {
+        try {
+          if (typeof Application === "undefined" || typeof Application.getAppInfo !== "function")
+            return false;
+          const info = await Application.getAppInfo();
+          return Array.isArray(info == null ? void 0 : info.features) && info.features.includes(feature);
+        } catch {
+          return false;
+        }
+      }
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/utils.js
+  var require_utils = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/utils.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/toolchain.js
+  var require_toolchain = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/toolchain.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+    }
+  });
+
+  // node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/index.js
+  var require_types = __commonJS({
+    "node_modules/.pnpm/@suwatte+toolchain@1.3.0_debug@4.4.3_supports-color@7.2.0__supports-color@7.2.0/node_modules/@suwatte/toolchain/dist/types/index.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m, k, k2) {
+        if (k2 === void 0) k2 = k;
+        var desc = Object.getOwnPropertyDescriptor(m, k);
+        if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+          desc = { enumerable: true, get: function() {
+            return m[k];
+          } };
+        }
+        Object.defineProperty(o, k2, desc);
+      }) : (function(o, m, k, k2) {
+        if (k2 === void 0) k2 = k;
+        o[k2] = m[k];
+      }));
+      var __exportStar = exports && exports.__exportStar || function(m, exports2) {
+        for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports2, p)) __createBinding(exports2, m, p);
+      };
+      Object.defineProperty(exports, "__esModule", { value: true });
+      __exportStar(require_networking(), exports);
+      __exportStar(require_native(), exports);
+      __exportStar(require_source2(), exports);
+      __exportStar(require_store(), exports);
+      __exportStar(require_utils(), exports);
+      __exportStar(require_toolchain(), exports);
+    }
+  });
+
+  // __temp__/sources/mangadot/constants.js
+  var require_constants = __commonJS({
+    "__temp__/sources/mangadot/constants.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.POPULAR_TAGS = exports.GENRE_NAMES = exports.ADULT_GENRES = exports.MIN_CHAPTERS_OPTIONS = exports.DEMOGRAPHIC_OPTIONS = exports.DEMOGRAPHIC_SET = exports.DEMOGRAPHIC_NAMES = exports.MIN_RATING_OPTIONS = exports.BOOKMARK_STATUS_OPTIONS = exports.LIBRARY_FILTER_OPTIONS = exports.SCANLATOR_OPTIONS = exports.VOLUME_FILTER_OPTIONS = exports.CONTENT_RATING_OPTIONS = exports.STATUS_OPTIONS = exports.POPULAR_GENRES = exports.HOME_RANGE_LABELS = exports.HOME_TYPE_ORIGINS = exports.HOME_TYPE_OPTIONS = exports.ORIGIN_OPTIONS = exports.SORT_OPTIONS = exports.LANGUAGE_BCP47_MAP = exports.LANGUAGE_OPTIONS = exports.SUPPORTED_LANGUAGES = exports.SECTION_LIMIT = exports.PAGE_LIMIT = exports.BASE_URL = exports.MIRROR_HOSTS = exports.MIRRORS = void 0;
+      exports.setMirror = setMirror;
+      exports.hostOf = hostOf;
+      exports.toMirrorUrl = toMirrorUrl;
+      exports.MIRRORS = {
+        net: "https://mangadot.net",
+        to: "https://mangadot.to"
+      };
+      exports.MIRROR_HOSTS = ["mangadot.net", "mangadot.to"];
+      exports.BASE_URL = exports.MIRRORS.net;
+      function setMirror(mirror) {
+        var _a;
+        exports.BASE_URL = (_a = exports.MIRRORS[mirror]) != null ? _a : exports.MIRRORS.net;
+      }
+      function hostOf(url) {
+        return url.replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0];
+      }
+      function toMirrorUrl(url) {
+        return url.replace(/^https:\/\/(?:www\.)?mangadot\.(?:net|to)(?=[/?#]|$)/i, exports.BASE_URL);
+      }
+      exports.PAGE_LIMIT = 56;
+      exports.SECTION_LIMIT = 20;
+      exports.SUPPORTED_LANGUAGES = [
+        "en",
+        "id",
+        "pt-BR",
+        "es-419",
+        "pl",
+        "fr",
+        "es",
+        "vi",
+        "ru",
+        "it",
+        "ko",
+        "tr",
+        "th",
+        "de",
+        "zh"
+      ];
+      exports.LANGUAGE_OPTIONS = [
+        { id: "en", title: "English" },
+        { id: "id", title: "Indonesian" },
+        { id: "pt-br", title: "Portuguese (BR)" },
+        { id: "es-la", title: "Spanish (LatAm)" },
+        { id: "pl", title: "Polish" },
+        { id: "fr", title: "French" },
+        { id: "es", title: "Spanish" },
+        { id: "vi", title: "Vietnamese" },
+        { id: "ru", title: "Russian" },
+        { id: "it", title: "Italian" },
+        { id: "ko", title: "Korean" },
+        { id: "tr", title: "Turkish" },
+        { id: "th", title: "Thai" },
+        { id: "de", title: "German" },
+        { id: "zh", title: "Chinese" },
+        { id: "zh-hk", title: "Chinese (HK)" },
+        { id: "ja", title: "Japanese" },
+        { id: "ar", title: "Arabic" },
+        { id: "tl", title: "Filipino" },
+        { id: "uk", title: "Ukrainian" }
+      ];
+      exports.LANGUAGE_BCP47_MAP = {
+        "pt-br": "pt-BR",
+        "es-la": "es-419",
+        "zh-hk": "zh-HK"
+      };
+      exports.SORT_OPTIONS = [
+        { id: "relevance", title: "Relevance" },
+        { id: "latest", title: "Latest" },
+        { id: "tracked", title: "Most Tracked" },
+        { id: "views", title: "Most Viewed" },
+        { id: "rating", title: "Top Rated" },
+        { id: "chapters", title: "Chapters" },
+        { id: "alphabetical", title: "A - Z" }
+      ];
+      exports.ORIGIN_OPTIONS = [
+        { id: "JP", title: "Manga (JP)" },
+        { id: "KR", title: "Manhwa (KR)" },
+        { id: "CN", title: "Manhua (CN)" },
+        { id: "EN", title: "OEL (EN)" },
+        { id: "ONESHOT", title: "One Shot" }
+      ];
+      exports.HOME_TYPE_OPTIONS = [
+        { id: "manga", title: "Manga" },
+        { id: "manhwa", title: "Manhwa" },
+        { id: "manhua", title: "Manhua" },
+        { id: "oel", title: "OEL" }
+      ];
+      exports.HOME_TYPE_ORIGINS = {
+        manga: ["JP"],
+        manhwa: ["KR"],
+        manhua: ["CN", "TW"],
+        oel: ["EN"]
+      };
+      exports.HOME_RANGE_LABELS = {
+        daily: "Today",
+        weekly: "This week",
+        monthly: "This month"
+      };
+      exports.POPULAR_GENRES = [
+        "Action",
+        "Adventure",
+        "Comedy",
+        "Drama",
+        "Fantasy",
+        "Horror",
+        "Mystery",
+        "Romance",
+        "Sci-Fi",
+        "Slice of Life",
+        "Sports",
+        "Supernatural"
+      ];
+      exports.STATUS_OPTIONS = [
+        { id: "any", title: "Any" },
+        { id: "Ongoing", title: "Ongoing" },
+        { id: "Completed", title: "Completed" },
+        { id: "Hiatus", title: "Hiatus" },
+        { id: "Cancelled", title: "Cancelled" }
+      ];
+      exports.CONTENT_RATING_OPTIONS = [
+        { id: "safe", title: "Safe" },
+        { id: "suggestive", title: "Suggestive" },
+        { id: "erotica", title: "Erotica" },
+        { id: "pornographic", title: "Pornographic" }
+      ];
+      exports.VOLUME_FILTER_OPTIONS = [
+        { id: "any", title: "Any" },
+        { id: "with", title: "Has Volumes" },
+        { id: "without", title: "No Volumes" }
+      ];
+      exports.SCANLATOR_OPTIONS = [
+        { id: "any", title: "Any" },
+        { id: "with", title: "Has Scanlator Group" },
+        { id: "without", title: "No Scanlator Group" }
+      ];
+      exports.LIBRARY_FILTER_OPTIONS = [
+        { id: "any", title: "Any" },
+        { id: "in", title: "In Library" },
+        { id: "out", title: "Not in Library" }
+      ];
+      exports.BOOKMARK_STATUS_OPTIONS = [
+        { id: "any", title: "Any" },
+        { id: "reading", title: "Reading" },
+        { id: "planning", title: "Planning" },
+        { id: "completed", title: "Completed" },
+        { id: "paused", title: "Paused" },
+        { id: "dropped", title: "Dropped" }
+      ];
+      exports.MIN_RATING_OPTIONS = [
+        { id: "any", title: "Any" },
+        { id: "1", title: "1+" },
+        { id: "2", title: "2+" },
+        { id: "3", title: "3+" },
+        { id: "4", title: "4+" },
+        { id: "5", title: "5+" },
+        { id: "6", title: "6+" },
+        { id: "7", title: "7+" },
+        { id: "8", title: "8+" },
+        { id: "9", title: "9+" }
+      ];
+      exports.DEMOGRAPHIC_NAMES = [
+        "Shounen",
+        "Seinen",
+        "Shoujo",
+        "Josei"
+      ];
+      exports.DEMOGRAPHIC_SET = new Set(exports.DEMOGRAPHIC_NAMES);
+      exports.DEMOGRAPHIC_OPTIONS = exports.DEMOGRAPHIC_NAMES.map((name) => ({ id: name, title: name }));
+      exports.MIN_CHAPTERS_OPTIONS = [
+        { id: "any", title: "Any" },
+        { id: "10", title: "10+" },
+        { id: "25", title: "25+" },
+        { id: "50", title: "50+" },
+        { id: "100", title: "100+" }
+      ];
+      exports.ADULT_GENRES = /* @__PURE__ */ new Set([
+        "Adult",
+        "Hentai",
+        "Smut",
+        "Erotica",
+        "Mature",
+        "Lolicon",
+        "Shotacon",
+        "Loli",
+        "Shota",
+        "Uncensored",
+        "Incest",
+        "Femdom",
+        "MILF",
+        "BDSM",
+        "Futanari",
+        "Yaoi"
+      ]);
+      exports.GENRE_NAMES = [
+        "Romance",
+        "Drama",
+        "Comedy",
+        "Fantasy",
+        "Slice of Life",
+        "Action",
+        "Adult",
+        "School Life",
+        "Supernatural",
+        "Shounen",
+        "Seinen",
+        "Shoujo",
+        "Hentai",
+        "Adventure",
+        "Yaoi",
+        "Doujinshi",
+        "Smut",
+        "Boys Love",
+        "Mature",
+        "Erotica",
+        "Josei",
+        "Ecchi",
+        "Mystery",
+        "Psychological",
+        "Sci-Fi",
+        "Historical",
+        "Harem",
+        "Girls Love",
+        "Horror",
+        "Tragedy",
+        "Shounen Ai",
+        "One Shot",
+        "Yuri",
+        "Martial Arts",
+        "Gender Bender",
+        "Shoujo Ai",
+        "Sports",
+        "Thriller",
+        "Lolicon",
+        "Shotacon",
+        "Loli",
+        "Magic",
+        "Mecha",
+        "Music",
+        "Monsters",
+        "Cooking",
+        "Crossdressing",
+        "Demons",
+        "Gyaru",
+        "Monster Girls",
+        "Uncensored",
+        "Shota",
+        "Award Winning",
+        "Isekai",
+        "Manga",
+        "Incest",
+        "Femdom",
+        "Mahou Shoujo",
+        "Female Protagonist",
+        "Video Games",
+        "Delinquents",
+        "Animals",
+        "Office Worker",
+        "Genderswap",
+        "Reincarnation",
+        "Military",
+        "Survival",
+        "Ghosts",
+        "Crime",
+        "Philosophical",
+        "Aliens",
+        "Post-Apocalyptic",
+        "Vampires",
+        "Playboy",
+        "Superhero",
+        "MILF",
+        "Gore",
+        "Police",
+        "Time Travel",
+        "Anthology",
+        "Mafia",
+        "Villainess",
+        "Zombies",
+        "Ninja",
+        "BDSM",
+        "Avant Garde",
+        "Office Romance",
+        "Samurai",
+        "Reverse Harem",
+        "Royalty",
+        "Virtual Reality",
+        "Revenge",
+        "Medical",
+        "Bully",
+        "Webtoon",
+        "Futanari",
+        "Manhwa",
+        "Wuxia",
+        "Traditional Games",
+        "Comic",
+        "Difficult Childhood",
+        "Acting",
+        "Business",
+        "Regression",
+        "Nobility",
+        "Idol",
+        "Academy",
+        "Hunters",
+        "System",
+        "Medieval Era",
+        "Politics",
+        "War",
+        "Overpowered",
+        "Child Abuse",
+        "Child Neglect",
+        "Cultivation",
+        "Murim",
+        "Manhua",
+        "Myth",
+        "Necromancer",
+        "Otome"
+      ];
+      exports.POPULAR_TAGS = [
+        { name: "School", adult: false },
+        { name: "Full Color", adult: false },
+        { name: "Web Comic", adult: false },
+        { name: "Longstrip", adult: false },
+        { name: "Female Lead", adult: false },
+        { name: "School Life", adult: false },
+        { name: "Male Lead", adult: false },
+        { name: "Male Protagonist", adult: false },
+        { name: "Shounen", adult: false },
+        { name: "Seinen", adult: false },
+        { name: "Female Protagonist", adult: false },
+        { name: "Shoujo", adult: false },
+        { name: "Manhwa", adult: false },
+        { name: "Heterosexual", adult: false },
+        { name: "Yaoi", adult: true },
+        { name: "Josei", adult: false },
+        { name: "Nudity", adult: true },
+        { name: "Erotica", adult: true },
+        { name: "Ecchi", adult: false },
+        { name: "Doujinshi", adult: false },
+        { name: "Based on a Web Novel", adult: false },
+        { name: "Big Breasts", adult: false },
+        { name: "Magic", adult: false },
+        { name: "Primarily Adult Cast", adult: false },
+        { name: "Mature", adult: false },
+        { name: "High School", adult: false },
+        { name: "Manhua", adult: false },
+        { name: "Isekai", adult: false },
+        { name: "Age Gap", adult: false },
+        { name: "One Shot", adult: false },
+        { name: "Based on a Novel", adult: false },
+        { name: "Harem", adult: false },
+        { name: "Japan", adult: false },
+        { name: "Yuri", adult: false },
+        { name: "Childhood Friends", adult: false },
+        { name: "Collection of Stories", adult: false },
+        { name: "Shounen Ai", adult: false },
+        { name: "21st century", adult: false },
+        { name: "Oral Intercourse", adult: true },
+        { name: "Based on a Light Novel", adult: false },
+        { name: "Royalty", adult: false },
+        { name: "Flashbacks", adult: false },
+        { name: "Love Triangle", adult: false },
+        { name: "Anthology", adult: false },
+        { name: "Reincarnation", adult: false },
+        { name: "Demons", adult: false },
+        { name: "Nobility", adult: false },
+        { name: "Adapted to Anime", adult: false },
+        { name: "Murder", adult: false },
+        { name: "Rape", adult: true },
+        { name: "Mature Romance", adult: false },
+        { name: "Female Empowerment", adult: false },
+        { name: "Unrequited Love", adult: false },
+        { name: "Non-human", adult: false },
+        { name: "Working", adult: false },
+        { name: "College", adult: false },
+        { name: "Strong Male Lead", adult: false },
+        { name: "Misunderstandings", adult: false },
+        { name: "LGBTQ+", adult: false },
+        { name: "Shoujo Ai", adult: false },
+        { name: "Primarily Female Cast", adult: false },
+        { name: "Handsome Male Lead", adult: false },
+        { name: "Strong Female Lead", adult: false },
+        { name: "Virginity", adult: true },
+        { name: "Primarily Teen Cast", adult: false },
+        { name: "Europe", adult: false },
+        { name: "Crimes", adult: false },
+        { name: "Friendship", adult: false },
+        { name: "Betrayal", adult: false },
+        { name: "Military", adult: false },
+        { name: "Love-Hate Relationship", adult: false },
+        { name: "Violence", adult: false },
+        { name: "Revenge", adult: false },
+        { name: "Gore", adult: true },
+        { name: "Non-Human Protagonist", adult: false },
+        { name: "Masturbation", adult: true },
+        { name: "Coming of Age", adult: false },
+        { name: "Primarily Male Cast", adult: false },
+        { name: "Female Harem", adult: false },
+        { name: "Gender Bender", adult: false },
+        { name: "Beautiful Female Lead", adult: false },
+        { name: "Anal Intercourse", adult: true },
+        { name: "Super Powers", adult: false },
+        { name: "Exhibitionism", adult: true },
+        { name: "European Ambience", adult: false },
+        { name: "Nakadashi", adult: true },
+        { name: "Family Drama", adult: false },
+        { name: "Glasses-Wearing Male Lead", adult: false },
+        { name: "Dead Family Member", adult: false },
+        { name: "Cohabitation", adult: false },
+        { name: "Cancelled", adult: false },
+        { name: "Master-Servant Relationship", adult: false },
+        { name: "Family Life", adult: false },
+        { name: "Past Plays a Big Role", adult: false },
+        { name: "Obsessive Love", adult: false },
+        { name: "Bullying", adult: false },
+        { name: "Forbidden Love", adult: false },
+        { name: "Student-Student Relationship", adult: false },
+        { name: "Urban Fantasy", adult: false },
+        { name: "Time Skip", adult: false }
+      ];
+    }
+  });
+
+  // __temp__/sources/mangadot/parsers.js
+  var require_parsers = __commonJS({
+    "__temp__/sources/mangadot/parsers.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.resolveUrl = resolveUrl;
+      exports.normalizeLanguage = normalizeLanguage;
+      exports.parseTimestamp = parseTimestamp;
+      exports.pickTitle = pickTitle;
+      exports.parseRating = parseRating;
+      exports.parseStatus = parseStatus;
+      exports.parseContentType = parseContentType;
+      exports.parseNameList = parseNameList;
+      exports.parseMangaItem = parseMangaItem;
+      exports.parseMangaContent = parseMangaContent;
+      exports.parseChapterId = parseChapterId;
+      exports.buildChapterList = buildChapterList;
+      exports.parseChapterPages = parseChapterPages;
+      var types_1 = require_types();
+      var constants_js_1 = require_constants();
+      var account_js_1 = require_account();
+      function resolveUrl(path) {
+        if (!path)
+          return void 0;
+        const trimmed = path.trim();
+        if (!trimmed)
+          return void 0;
+        if (/^https?:\/\//i.test(trimmed))
+          return trimmed;
+        return `${constants_js_1.BASE_URL}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
+      }
+      function normalizeLanguage(lang) {
+        var _a;
+        if (!lang)
+          return void 0;
+        const key = lang.trim().toLowerCase();
+        if (!key)
+          return void 0;
+        return (_a = constants_js_1.LANGUAGE_BCP47_MAP[key]) != null ? _a : key;
+      }
+      function parseTimestamp(value) {
+        if (!value)
+          return void 0;
+        const normalized = value.trim().replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00");
+        const date = new Date(normalized);
+        return Number.isNaN(date.getTime()) ? void 0 : date;
+      }
+      function pickTitle(record, language) {
+        var _a, _b, _c;
+        const english = (_a = record.title) == null ? void 0 : _a.trim();
+        const romanized = (_b = record.title_romanized) == null ? void 0 : _b.trim();
+        const nativeTitle = (_c = record.title_native) == null ? void 0 : _c.trim();
+        if (language === "romanized" && romanized)
+          return romanized;
+        if (language === "native" && nativeTitle)
+          return nativeTitle;
+        return english || romanized || nativeTitle || "Untitled";
+      }
+      function parseRating(record) {
+        var _a, _b;
+        const cr = (_a = record.content_rating) == null ? void 0 : _a.toLowerCase();
+        if (cr === "pornographic" || cr === "erotica" || record.is_adult === true || record.is_blurworthy === true) {
+          return types_1.ContentRating.MATURE;
+        }
+        if (cr === "suggestive") {
+          return types_1.ContentRating.SUGGESTIVE;
+        }
+        if (cr === "safe") {
+          return types_1.ContentRating.EVERYONE;
+        }
+        const genres = (_b = record.genres) != null ? _b : [];
+        if (genres.some((genre) => constants_js_1.ADULT_GENRES.has(genre))) {
+          return types_1.ContentRating.MATURE;
+        }
+        if (genres.includes("Ecchi")) {
+          return types_1.ContentRating.SUGGESTIVE;
+        }
+        return types_1.ContentRating.EVERYONE;
+      }
+      function parseStatus(status) {
+        switch (status == null ? void 0 : status.trim().toLowerCase()) {
+          case "ongoing":
+            return types_1.ContentStatus.ONGOING;
+          case "completed":
+            return types_1.ContentStatus.COMPLETED;
+          case "cancelled":
+          case "canceled":
+            return types_1.ContentStatus.CANCELLED;
+          case "hiatus":
+            return types_1.ContentStatus.HIATUS;
+          default:
+            return types_1.ContentStatus.UNKNOWN;
+        }
+      }
+      function parseContentType(origin) {
+        switch (origin == null ? void 0 : origin.trim().toUpperCase()) {
+          case "KR":
+            return types_1.ContentType.MANHWA;
+          case "CN":
+          case "TW":
+            return types_1.ContentType.MANHUA;
+          case "EN":
+            return types_1.ContentType.COMIC;
+          default:
+            return types_1.ContentType.MANGA;
+        }
+      }
+      function parseNameList(raw) {
+        if (!raw)
+          return [];
+        if (Array.isArray(raw)) {
+          return raw.map((name) => name.trim()).filter(Boolean);
+        }
+        const trimmed = raw.trim();
+        if (!trimmed)
+          return [];
+        if (trimmed.startsWith("[")) {
+          try {
+            const parsed = JSON.parse(trimmed);
+            if (Array.isArray(parsed)) {
+              return parsed.filter((item) => typeof item === "string").map((item) => item.trim()).filter(Boolean);
+            }
+          } catch {
+          }
+        }
+        return trimmed.split(",").map((item) => item.trim()).filter(Boolean);
+      }
+      function buildStatistics(record) {
+        const stats = {};
+        if (typeof record.avg_rating === "number" && record.avg_rating > 0) {
+          stats.rating = Number(record.avg_rating.toFixed(2));
+        }
+        if (typeof record.view_count === "number" && record.view_count > 0) {
+          stats.views = record.view_count;
+        }
+        if (typeof record.tracked_count === "number" && record.tracked_count > 0) {
+          stats.bookmarks = record.tracked_count;
+        }
+        return Object.keys(stats).length > 0 ? stats : void 0;
+      }
+      function parseMangaItem(summary, titleLanguage) {
+        var _a;
+        const coverImage = resolveUrl(summary.photo);
+        const bannerImage = resolveUrl(summary.banner_image);
+        const parts = [];
+        if (typeof summary.latest_chapter_number === "number") {
+          parts.push(`Ch. ${summary.latest_chapter_number}`);
+        } else if (typeof summary.chapter_count === "number" && summary.chapter_count > 0) {
+          parts.push(`${summary.chapter_count} ch`);
+        }
+        if (summary.has_volumes) {
+          parts.push("Volumes");
+        }
+        if (typeof summary.avg_rating === "number" && summary.avg_rating > 0) {
+          parts.push(`\u2605 ${summary.avg_rating.toFixed(1)}`);
+        }
+        const mangaId = (_a = summary.id) != null ? _a : summary.manga_id;
+        const item = {
+          id: String(mangaId),
+          title: pickTitle(summary, titleLanguage),
+          rating: parseRating(summary),
+          webUrl: `${constants_js_1.BASE_URL}/manga/${mangaId}`
+        };
+        if (coverImage)
+          item.coverImage = coverImage;
+        if (bannerImage)
+          item.bannerImage = bannerImage;
+        if (parts.length > 0)
+          item.subtitle = parts.join(" \xB7 ");
+        const statistics = buildStatistics(summary);
+        if (statistics)
+          item.statistics = statistics;
+        return item;
+      }
+      function parseRelatedItem(related, titleLanguage, relationLabel) {
+        const coverImage = resolveUrl(related.photo);
+        const item = {
+          id: String(related.id),
+          title: pickTitle(related, titleLanguage),
+          rating: parseRating(related),
+          webUrl: `${constants_js_1.BASE_URL}/manga/${related.id}`
+        };
+        if (coverImage)
+          item.coverImage = coverImage;
+        if (relationLabel)
+          item.subtitle = relationLabel;
+        return item;
+      }
+      function formatRelationLabel(key) {
+        return key.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+      }
+      function isTagCategory(entry) {
+        return Array.isArray(entry.tags);
+      }
+      function buildExternalLinks(manga) {
+        var _a;
+        const links = [];
+        const pushId = (title, id, buildUrl) => {
+          if (id === null || id === void 0)
+            return;
+          const clean = String(id).trim();
+          if (clean) {
+            links.push({ title, url: buildUrl(clean) });
+          }
+        };
+        pushId("AniList", manga.anilist_id, (id) => `https://anilist.co/manga/${id}`);
+        pushId("MyAnimeList", manga.mal_id, (id) => `https://myanimelist.net/manga/${id}`);
+        pushId("MangaBaka", manga.mangabaka_id, (id) => `https://mangabaka.org/${id}`);
+        pushId("MangaUpdates", manga.mangaupdates_id, (id) => `https://www.mangaupdates.com/series/${id}`);
+        pushId("Kitsu", manga.kitsu_id, (id) => `https://kitsu.app/manga/${id}`);
+        pushId("Anime-Planet", manga.anime_planet_id, (id) => `https://www.anime-planet.com/manga/${id}`);
+        pushId("Shikimori", manga.shikimori_id, (id) => `https://shikimori.io/mangas/${id}`);
+        pushId("Anime News Network", manga.ann_id, (id) => `https://www.animenewsnetwork.com/encyclopedia/manga.php?id=${id}`);
+        pushId("MangaDex", manga.mangadex_id, (id) => `https://mangadex.org/title/${id}`);
+        const sourceUrl = (_a = manga.source_url) == null ? void 0 : _a.trim();
+        if (sourceUrl && /^https?:\/\//i.test(sourceUrl)) {
+          links.push({ title: "Source", url: sourceUrl });
+        }
+        return links;
+      }
+      function parseMangaContent(loader, settings, safeMode) {
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n;
+        const manga = (_a = loader.mangaData) == null ? void 0 : _a.manga;
+        if (!manga) {
+          throw new Error("Manga details were missing from the response.");
+        }
+        const title = pickTitle(manga, settings.titleLanguage);
+        const coverImage = (_b = resolveUrl(manga.photo)) != null ? _b : `${constants_js_1.BASE_URL}/icon-192.png`;
+        const bannerImage = resolveUrl(manga.banner_image);
+        const rating = parseRating(manga);
+        const altTitleSet = /* @__PURE__ */ new Set();
+        for (const candidate of [
+          manga.title,
+          manga.title_romanized,
+          manga.title_native,
+          ...(_c = manga.alt_titles) != null ? _c : []
+        ]) {
+          const cleaned = candidate == null ? void 0 : candidate.trim();
+          if (cleaned && cleaned !== title) {
+            altTitleSet.add(cleaned);
+          }
+        }
+        const additionalTitles = Array.from(altTitleSet);
+        const credits = [];
+        for (const author of parseNameList(manga.authors)) {
+          credits.push({
+            name: author,
+            role: "Author",
+            destination: (0, types_1.SearchDestination)({ filters: { author } }, author)
+          });
+        }
+        for (const artist of parseNameList(manga.artists)) {
+          credits.push({
+            name: artist,
+            role: "Artist",
+            destination: (0, types_1.SearchDestination)({ filters: { artist } }, artist)
+          });
+        }
+        const genres = ((_d = manga.genres) != null ? _d : []).filter((genre) => genre.trim().length > 0).filter((genre) => !safeMode || !constants_js_1.ADULT_GENRES.has(genre)).map((genre) => ({
+          id: genre,
+          title: genre,
+          rating: constants_js_1.ADULT_GENRES.has(genre) ? types_1.ContentRating.MATURE : types_1.ContentRating.EVERYONE,
+          destination: (0, types_1.SearchDestination)({ filters: { genres: { include: [genre], exclude: [] } } }, genre)
+        }));
+        const tagGroups = /* @__PURE__ */ new Map();
+        const addTag = (categoryName, tag, categoryAdult = false) => {
+          var _a2, _b2;
+          const name = (_a2 = tag.name) == null ? void 0 : _a2.trim();
+          if (!name)
+            return;
+          const isAdult = Boolean(categoryAdult || tag.is_adult);
+          if (safeMode && isAdult)
+            return;
+          const category = categoryName.trim() || "Tags";
+          const list = (_b2 = tagGroups.get(category)) != null ? _b2 : [];
+          list.push({
+            id: name,
+            title: name,
+            rating: isAdult ? types_1.ContentRating.MATURE : types_1.ContentRating.EVERYONE,
+            destination: (0, types_1.SearchDestination)({ filters: { tags: { include: [name], exclude: [] } } }, name)
+          });
+          tagGroups.set(category, list);
+        };
+        for (const entry of (_e = manga.tags) != null ? _e : []) {
+          if (isTagCategory(entry)) {
+            if (safeMode && entry.is_adult)
+              continue;
+            for (const tag of entry.tags) {
+              addTag(entry.category || "Tags", tag, Boolean(entry.is_adult));
+            }
+          } else {
+            addTag(entry.category || "Tags", entry);
+          }
+        }
+        const properties = Array.from(tagGroups.entries()).filter(([, tags]) => tags.length > 0).map(([category, tags]) => ({
+          id: category.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+          title: category,
+          tags
+        }));
+        const endpoints = {};
+        if (manga.anilist_id != null && String(manga.anilist_id).trim()) {
+          endpoints.anilist = String(manga.anilist_id);
+        }
+        if (manga.mal_id != null && String(manga.mal_id).trim()) {
+          endpoints.mal = String(manga.mal_id);
+        }
+        if (manga.kitsu_id != null && String(manga.kitsu_id).trim()) {
+          endpoints.kitsu = String(manga.kitsu_id);
+        }
+        if ((_f = manga.mangaupdates_id) == null ? void 0 : _f.trim()) {
+          endpoints.mangaupdates = manga.mangaupdates_id.trim();
+        }
+        if ((_g = manga.mangadex_id) == null ? void 0 : _g.trim()) {
+          endpoints.mangadex = manga.mangadex_id.trim();
+        }
+        const additionalDetails = {};
+        if (manga.year) {
+          additionalDetails.Year = String(manga.year);
+        }
+        if (manga.country_of_origin) {
+          additionalDetails.Origin = manga.country_of_origin.toUpperCase();
+        }
+        const totalChapters = (_i = (_h = loader.mangaData) == null ? void 0 : _h.total_chapters) != null ? _i : manga.chapter_count;
+        if (typeof totalChapters === "number" && totalChapters > 0) {
+          additionalDetails.Chapters = String(totalChapters);
+        }
+        const totalVolumes = (_j = loader.mangaData) == null ? void 0 : _j.total_volumes;
+        if (typeof totalVolumes === "number" && totalVolumes > 0) {
+          additionalDetails.Volumes = String(totalVolumes);
+        }
+        const scores = [];
+        if (typeof manga.avg_rating === "number" && manga.avg_rating > 0) {
+          scores.push({
+            title: "MangaDot",
+            value: Number(manga.avg_rating.toFixed(2)),
+            maximum: 10,
+            url: `${constants_js_1.BASE_URL}/manga/${manga.id}`
+          });
+        }
+        const collections = [];
+        const relationsRecord = (_k = loader.relationsData) == null ? void 0 : _k.relations;
+        const relatedItems = [];
+        if (relationsRecord && !Array.isArray(relationsRecord)) {
+          for (const [relationType, list] of Object.entries(relationsRecord)) {
+            const label = formatRelationLabel(relationType);
+            for (const entry of list != null ? list : []) {
+              const item = parseRelatedItem(entry, settings.titleLanguage, label);
+              if (safeMode && item.rating === types_1.ContentRating.MATURE)
+                continue;
+              relatedItems.push(item);
+            }
+          }
+        }
+        if (relatedItems.length > 0) {
+          collections.push({
+            id: "related",
+            title: "Related Series",
+            items: relatedItems
+          });
+        }
+        const suggestionItems = ((_l = loader.suggestions) != null ? _l : []).map((entry) => parseMangaItem(entry, settings.titleLanguage)).filter((item) => !safeMode || item.rating !== types_1.ContentRating.MATURE);
+        if (suggestionItems.length > 0) {
+          collections.push({
+            id: "suggestions",
+            title: "More Like This",
+            items: suggestionItems
+          });
+        }
+        const content = {
+          title,
+          coverImage,
+          rating,
+          status: parseStatus(manga.status),
+          contentType: parseContentType(manga.country_of_origin),
+          webUrl: `${constants_js_1.BASE_URL}/manga/${manga.id}`
+        };
+        const links = buildExternalLinks(manga);
+        if (bannerImage)
+          content.bannerImage = bannerImage;
+        if (manga.is_longstrip === true)
+          content.readingMode = types_1.ReadingMode.VERTICAL;
+        if ((_m = manga.description) == null ? void 0 : _m.trim())
+          content.summary = manga.description.trim();
+        if (additionalTitles.length > 0)
+          content.additionalTitles = additionalTitles;
+        if (credits.length > 0)
+          content.credits = credits;
+        if (genres.length > 0)
+          content.genres = genres;
+        if (properties.length > 0)
+          content.properties = properties;
+        if (Object.keys(endpoints).length > 0)
+          content.endpoints = endpoints;
+        if (links.length > 0)
+          content.links = links;
+        if (Object.keys(additionalDetails).length > 0) {
+          content.additionalDetails = additionalDetails;
+        }
+        if (scores.length > 0)
+          content.scores = scores;
+        if (collections.length > 0)
+          content.collections = collections;
+        const statistics = buildStatistics(manga);
+        if (statistics)
+          content.statistics = statistics;
+        const trackStatus = (0, account_js_1.parseTrackStatus)((_n = loader.listEntry) == null ? void 0 : _n.status);
+        if (trackStatus !== void 0)
+          content.trackStatus = trackStatus;
+        return content;
+      }
+      function buildProviders(groups, fallbackNames, volumeTag) {
+        var _a;
+        const providers = [];
+        const seen = /* @__PURE__ */ new Set();
+        if (volumeTag) {
+          providers.push({ id: "mangadot-volume", name: "Volume", links: [] });
+          seen.add("mangadot-volume");
+        }
+        for (const group of groups != null ? groups : []) {
+          const id = String(group.id);
+          const name = (_a = group.name) == null ? void 0 : _a.trim();
+          if (!name || seen.has(id))
+            continue;
+          seen.add(id);
+          providers.push({
+            id,
+            name,
+            links: group.slug ? [{ title: "MangaDot", url: `${constants_js_1.BASE_URL}/group/${group.slug}` }] : []
+          });
+        }
+        if (providers.length === (volumeTag ? 1 : 0)) {
+          for (const candidate of fallbackNames) {
+            const name = candidate == null ? void 0 : candidate.trim();
+            if (!name)
+              continue;
+            const id = `provider-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+            if (seen.has(id))
+              continue;
+            seen.add(id);
+            providers.push({ id, name, links: [] });
+            break;
+          }
+        }
+        return providers.length > 0 ? providers : void 0;
+      }
+      function parseNumeric(value) {
+        if (value === null || value === void 0 || value === "")
+          return void 0;
+        const num = Number(value);
+        return Number.isFinite(num) && num >= 0 ? num : void 0;
+      }
+      function formatChapterTitle(rawTitle, chapterNumber, pageCount, showPageCount) {
+        var _a;
+        const cleaned = (_a = rawTitle == null ? void 0 : rawTitle.trim()) != null ? _a : "";
+        const redundantPattern = new RegExp(`^chapter\\s*${chapterNumber}$`, "i");
+        const title = cleaned && !redundantPattern.test(cleaned) ? cleaned : "";
+        const pageTag = showPageCount && typeof pageCount === "number" && pageCount > 0 ? `${pageCount}p` : "";
+        if (title && pageTag)
+          return `${title} \xB7 ${pageTag}`;
+        if (title)
+          return title;
+        if (pageTag)
+          return pageTag;
+        return void 0;
+      }
+      function formatVolumeTitle(volumeNumber, pageCount, showPageCount) {
+        const base = `Volume ${volumeNumber}`;
+        if (showPageCount && typeof pageCount === "number" && pageCount > 0) {
+          return `${base} \xB7 ${pageCount}p`;
+        }
+        return base;
+      }
+      function matchesLanguages(lang, allowed) {
+        if (allowed.size === 0)
+          return true;
+        if (!lang)
+          return false;
+        return allowed.has(lang.trim().toLowerCase());
+      }
+      function parseChapterId(chapterId) {
+        if (chapterId.startsWith("vol:")) {
+          return {
+            uploadId: chapterId.slice(4),
+            segment: "uploads",
+            source: "user",
+            isVolume: true
+          };
+        }
+        if (chapterId.startsWith("ch:")) {
+          const rest = chapterId.slice(3);
+          const sep = rest.indexOf(":");
+          if (sep > 0) {
+            const source = rest.slice(0, sep);
+            const uploadId = rest.slice(sep + 1);
+            return {
+              uploadId,
+              segment: source === "user" ? "uploads" : "chapters",
+              source,
+              isVolume: false
+            };
+          }
+          return {
+            uploadId: rest,
+            segment: "uploads",
+            source: "user",
+            isVolume: false
+          };
+        }
+        return {
+          uploadId: chapterId,
+          segment: "uploads",
+          source: "user",
+          isVolume: false
+        };
+      }
+      function buildChapterList(chapters, volumes, settings) {
+        var _a, _b, _c;
+        const allowedLanguages = new Set(settings.chapterLanguages.map((lang) => lang.trim().toLowerCase()));
+        const filteredVolumes = volumes.filter((vol) => matchesLanguages(vol.language, allowedLanguages)).sort((a, b) => {
+          var _a2, _b2, _c2, _d, _e, _f;
+          const diff = ((_a2 = parseNumeric(b.volume_number)) != null ? _a2 : 0) - ((_b2 = parseNumeric(a.volume_number)) != null ? _b2 : 0);
+          if (diff !== 0)
+            return diff;
+          return ((_d = (_c2 = parseTimestamp(b.date_added)) == null ? void 0 : _c2.getTime()) != null ? _d : 0) - ((_f = (_e = parseTimestamp(a.date_added)) == null ? void 0 : _e.getTime()) != null ? _f : 0);
+        });
+        const filteredChapters = chapters.filter((ch) => matchesLanguages(ch.language, allowedLanguages)).sort((a, b) => {
+          var _a2, _b2, _c2, _d, _e, _f;
+          const diff = ((_a2 = parseNumeric(b.chapter_number)) != null ? _a2 : 0) - ((_b2 = parseNumeric(a.chapter_number)) != null ? _b2 : 0);
+          if (diff !== 0)
+            return diff;
+          return ((_d = (_c2 = parseTimestamp(b.date_added)) == null ? void 0 : _c2.getTime()) != null ? _d : 0) - ((_f = (_e = parseTimestamp(a.date_added)) == null ? void 0 : _e.getTime()) != null ? _f : 0);
+        });
+        const includeVolumes = settings.releaseMode === "volumes" || settings.releaseMode === "both";
+        const includeChapters = settings.releaseMode === "chapters" || settings.releaseMode === "both" || settings.releaseMode === "volumes" && settings.volumeFallback && filteredVolumes.length === 0;
+        const output = [];
+        const markVolumeAsSpecial = settings.releaseMode === "both" && filteredChapters.length > 0;
+        if (includeVolumes) {
+          for (const vol of filteredVolumes) {
+            const volNumber = (_a = parseNumeric(vol.volume_number)) != null ? _a : 0;
+            const entry = {
+              id: `vol:${vol.id}`,
+              index: output.length,
+              number: volNumber,
+              volume: volNumber,
+              isSpecial: true,
+              title: formatVolumeTitle(volNumber, vol.page_count, settings.showPageCount),
+              webUrl: `${constants_js_1.BASE_URL}/volume/${vol.id}`
+            };
+            const language = normalizeLanguage(vol.language);
+            if (language)
+              entry.language = language;
+            const date = parseTimestamp(vol.date_added);
+            if (date)
+              entry.date = date;
+            const coverImage = resolveUrl(vol.cover_url);
+            if (coverImage)
+              entry.coverImage = coverImage;
+            const providers = buildProviders(vol.groups, [vol.group_name, vol.scanlator_name, vol.uploader_username], markVolumeAsSpecial);
+            if (providers)
+              entry.providers = providers;
+            output.push(entry);
+          }
+        }
+        if (includeChapters) {
+          for (const ch of filteredChapters) {
+            const chapterNumber = (_b = parseNumeric(ch.chapter_number)) != null ? _b : 0;
+            const source = ((_c = ch.source) == null ? void 0 : _c.trim()) || "user";
+            const id = source === "user" ? `ch:${ch.id}` : `ch:${source}:${ch.id}`;
+            const entry = {
+              id,
+              index: output.length,
+              number: chapterNumber,
+              webUrl: `${constants_js_1.BASE_URL}/chapter/${ch.id}?source=${source}`
+            };
+            const volumeNumber = parseNumeric(ch.volume_number);
+            if (volumeNumber !== void 0)
+              entry.volume = volumeNumber;
+            const title = formatChapterTitle(ch.chapter_title, chapterNumber, ch.page_count, settings.showPageCount);
+            if (title)
+              entry.title = title;
+            const language = normalizeLanguage(ch.language);
+            if (language)
+              entry.language = language;
+            const date = parseTimestamp(ch.date_added);
+            if (date)
+              entry.date = date;
+            const providers = buildProviders(ch.groups, [ch.group_name, ch.scanlator_name, ch.uploader_username], false);
+            if (providers)
+              entry.providers = providers;
+            output.push(entry);
+          }
+        }
+        return output;
+      }
+      function parseChapterPages(images) {
+        const pages = [];
+        for (const image of images) {
+          const url = resolveUrl(image.url);
+          if (url) {
+            pages.push({ url });
+          }
+        }
+        return pages;
+      }
+    }
+  });
+
+  // __temp__/sources/mangadot/account.js
+  var require_account = __commonJS({
+    "__temp__/sources/mangadot/account.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.parseTrackStatus = parseTrackStatus;
+      exports.extractSessionUser = extractSessionUser;
+      exports.buildStatusMap = buildStatusMap;
+      exports.parseCompletedChapters = parseCompletedChapters;
+      exports.parseHistoryItem = parseHistoryItem;
+      exports.parseBookmarkUpdateItem = parseBookmarkUpdateItem;
+      exports.extractAccountHomeRows = extractAccountHomeRows;
+      var types_1 = require_types();
+      var constants_js_1 = require_constants();
+      var parsers_js_1 = require_parsers();
+      function parseTrackStatus(status) {
+        switch (status == null ? void 0 : status.trim().toLowerCase()) {
+          case "reading":
+            return types_1.TrackStatus.READING;
+          case "planning":
+          case "plan_to_read":
+            return types_1.TrackStatus.PLANNING;
+          case "completed":
+            return types_1.TrackStatus.COMPLETED;
+          case "paused":
+          case "on_hold":
+            return types_1.TrackStatus.PAUSED;
+          case "dropped":
+            return types_1.TrackStatus.DROPPED;
+          default:
+            return void 0;
+        }
+      }
+      function extractSessionUser(payload) {
+        var _a, _b, _c, _d;
+        const user = payload == null ? void 0 : payload.user;
+        const session = payload == null ? void 0 : payload.session;
+        if (!user || !session)
+          return null;
+        const id = String((_b = (_a = user.id) != null ? _a : session.userId) != null ? _b : "").trim();
+        const username = ((_d = (_c = user.username) != null ? _c : user.name) != null ? _d : "").trim();
+        if (!id || !username)
+          return null;
+        return { id, username };
+      }
+      function buildStatusMap(payload) {
+        var _a;
+        const map = /* @__PURE__ */ new Map();
+        for (const [id, rawStatus] of Object.entries((_a = payload == null ? void 0 : payload.statuses) != null ? _a : {})) {
+          const status = parseTrackStatus(rawStatus);
+          if (status !== void 0) {
+            map.set(id, status);
+          }
+        }
+        return map;
+      }
+      function parseCompletedChapters(done) {
+        if (!(done == null ? void 0 : done.trim()))
+          return [];
+        const result = /* @__PURE__ */ new Set();
+        const rangePattern = /^(\d+)-(\d+)$/;
+        for (const part of done.split(",")) {
+          const token = part.trim();
+          if (!token)
+            continue;
+          const range = rangePattern.exec(token);
+          if (range) {
+            const start = Number(range[1]);
+            const end = Number(range[2]);
+            if (Number.isInteger(start) && Number.isInteger(end) && start >= 0 && end >= start && end - start <= 1e4) {
+              for (let n = start; n <= end; n += 1) {
+                result.add(n);
+              }
+            }
+            continue;
+          }
+          const num = Number(token);
+          if (Number.isFinite(num) && num >= 0) {
+            result.add(num);
+          }
+        }
+        return Array.from(result).sort((a, b) => a - b);
+      }
+      function parseHistoryItem(entry, titleLanguage) {
+        const coverImage = (0, parsers_js_1.resolveUrl)(entry.photo);
+        const parts = [];
+        if (typeof entry.chapter_number === "number") {
+          parts.push(`Ch. ${entry.chapter_number}`);
+        }
+        if (typeof entry.current_page === "number" && typeof entry.total_pages === "number" && entry.total_pages > 0) {
+          parts.push(`p. ${entry.current_page}/${entry.total_pages}`);
+        }
+        const item = {
+          id: String(entry.manga_id),
+          title: (0, parsers_js_1.pickTitle)(entry, titleLanguage),
+          rating: (0, parsers_js_1.parseRating)({ is_blurworthy: Boolean(entry.is_blurworthy) }),
+          webUrl: `${constants_js_1.BASE_URL}/manga/${entry.manga_id}`
+        };
+        if (coverImage)
+          item.coverImage = coverImage;
+        if (parts.length > 0)
+          item.subtitle = parts.join(" \xB7 ");
+        return item;
+      }
+      function parseBookmarkUpdateItem(entry, titleLanguage) {
+        var _a, _b;
+        const cover = (_a = entry.cover) == null ? void 0 : _a.trim();
+        const coverImage = (0, parsers_js_1.resolveUrl)(cover && !cover.includes("/") ? `/uploads/${cover}` : cover);
+        const parts = [];
+        const lastChapter = (_b = entry.last_chapter) == null ? void 0 : _b.number;
+        if (lastChapter !== void 0 && lastChapter !== null && lastChapter !== "") {
+          const num = Number(lastChapter);
+          parts.push(`Ch. ${Number.isFinite(num) ? num : lastChapter}`);
+        }
+        if (entry.is_new) {
+          parts.push("New");
+        }
+        const item = {
+          id: String(entry.id),
+          title: (0, parsers_js_1.pickTitle)(entry, titleLanguage),
+          rating: (0, parsers_js_1.parseRating)({
+            is_adult: entry.is_adult,
+            is_blurworthy: Boolean(entry.is_blurworthy)
+          }),
+          webUrl: `${constants_js_1.BASE_URL}/manga/${entry.id}`
+        };
+        if (coverImage)
+          item.coverImage = coverImage;
+        if (parts.length > 0)
+          item.subtitle = parts.join(" \xB7 ");
+        const trackStatus = parseTrackStatus(entry.list_status);
+        if (trackStatus !== void 0)
+          item.trackStatus = trackStatus;
+        return item;
+      }
+      function extractAccountHomeRows(loader) {
+        var _a, _b, _c, _d, _e, _f, _g;
+        return {
+          authenticated: Boolean(loader == null ? void 0 : loader.authenticated),
+          history: (_b = (_a = loader == null ? void 0 : loader.history) == null ? void 0 : _a.history) != null ? _b : [],
+          bookmarkUpdates: (_d = (_c = loader == null ? void 0 : loader.rows) == null ? void 0 : _c.bookmarkUpdates) != null ? _d : [],
+          forYou: (_g = (_f = (_e = loader == null ? void 0 : loader.rows) == null ? void 0 : _e.forYou) == null ? void 0 : _f.items) != null ? _g : []
+        };
+      }
+    }
+  });
+
+  // __temp__/sources/mangadot/settings.js
+  var require_settings = __commonJS({
+    "__temp__/sources/mangadot/settings.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.DEFAULT_SETTINGS = exports.SETTING_KEYS = void 0;
+      exports.parseCommaList = parseCommaList;
+      exports.getAllHiddenTags = getAllHiddenTags;
+      exports.readSettings = readSettings;
+      exports.saveSettings = saveSettings;
+      exports.buildSettingsForm = buildSettingsForm;
+      var types_1 = require_types();
+      var constants_js_1 = require_constants();
+      exports.SETTING_KEYS = {
+        mirror: "mirror",
+        releaseMode: "release_mode",
+        volumeFallback: "volume_fallback",
+        chapterLanguages: "chapter_languages",
+        showPageCount: "show_page_count",
+        titleLanguage: "title_language",
+        adultMode: "adult_mode",
+        hiddenGenres: "hidden_genres",
+        hiddenTags: "hidden_tags",
+        customHiddenTags: "custom_hidden_tags",
+        homeRange: "home_range",
+        homeTypes: "home_types",
+        defaultVolumesFilter: "default_volumes_filter",
+        bypassAccountFilters: "bypass_account_filters",
+        syncReadingProgress: "sync_reading_progress"
+      };
+      var ALL_HOME_TYPES = constants_js_1.HOME_TYPE_OPTIONS.map((option) => option.id);
+      exports.DEFAULT_SETTINGS = {
+        mirror: "net",
+        releaseMode: "both",
+        volumeFallback: true,
+        chapterLanguages: ["en"],
+        showPageCount: true,
+        titleLanguage: "en",
+        adultMode: "follow",
+        hiddenGenres: [],
+        hiddenTags: [],
+        customHiddenTags: "",
+        homeRange: "weekly",
+        homeTypes: ALL_HOME_TYPES,
+        defaultVolumesFilter: "any",
+        bypassAccountFilters: false,
+        syncReadingProgress: true
+      };
+      var MULTI_SELECT_KEYS = /* @__PURE__ */ new Set([
+        exports.SETTING_KEYS.chapterLanguages,
+        exports.SETTING_KEYS.homeTypes,
+        exports.SETTING_KEYS.hiddenGenres,
+        exports.SETTING_KEYS.hiddenTags
+      ]);
+      function isIncludeExclude(value) {
+        return typeof value === "object" && value !== null && Array.isArray(value.include);
+      }
+      function asStringArray(value, fallback) {
+        if (Array.isArray(value)) {
+          return value.filter((item) => typeof item === "string");
+        }
+        if (isIncludeExclude(value)) {
+          return value.include.filter((item) => typeof item === "string");
+        }
+        return fallback;
+      }
+      function parseCommaList(input) {
+        return input.split(",").map((item) => item.trim()).filter(Boolean);
+      }
+      function getAllHiddenTags(settings) {
+        const combined = new Set(settings.hiddenTags);
+        for (const raw of parseCommaList(settings.customHiddenTags)) {
+          const cleaned = raw.startsWith("-") ? raw.slice(1).trim() : raw;
+          if (cleaned)
+            combined.add(cleaned);
+        }
+        return Array.from(combined);
+      }
+      async function readSettings() {
+        if (typeof ObjectStore === "undefined") {
+          return { ...exports.DEFAULT_SETTINGS };
+        }
+        const [mirror, releaseMode, volumeFallback, chapterLanguages, showPageCount, titleLanguage, adultMode, hiddenGenres, hiddenTags, customHiddenTags, homeRange, homeTypes, defaultVolumesFilter, bypassAccountFilters, syncReadingProgress] = await Promise.all([
+          ObjectStore.string(exports.SETTING_KEYS.mirror).catch(() => null),
+          ObjectStore.string(exports.SETTING_KEYS.releaseMode).catch(() => null),
+          ObjectStore.boolean(exports.SETTING_KEYS.volumeFallback).catch(() => null),
+          ObjectStore.get(exports.SETTING_KEYS.chapterLanguages).catch(() => null),
+          ObjectStore.boolean(exports.SETTING_KEYS.showPageCount).catch(() => null),
+          ObjectStore.string(exports.SETTING_KEYS.titleLanguage).catch(() => null),
+          ObjectStore.string(exports.SETTING_KEYS.adultMode).catch(() => null),
+          ObjectStore.get(exports.SETTING_KEYS.hiddenGenres).catch(() => null),
+          ObjectStore.get(exports.SETTING_KEYS.hiddenTags).catch(() => null),
+          ObjectStore.string(exports.SETTING_KEYS.customHiddenTags).catch(() => null),
+          ObjectStore.string(exports.SETTING_KEYS.homeRange).catch(() => null),
+          ObjectStore.get(exports.SETTING_KEYS.homeTypes).catch(() => null),
+          ObjectStore.string(exports.SETTING_KEYS.defaultVolumesFilter).catch(() => null),
+          ObjectStore.boolean(exports.SETTING_KEYS.bypassAccountFilters).catch(() => null),
+          ObjectStore.boolean(exports.SETTING_KEYS.syncReadingProgress).catch(() => null)
+        ]);
+        const parsedHomeTypes = asStringArray(homeTypes, exports.DEFAULT_SETTINGS.homeTypes);
+        return {
+          mirror: mirror === "to" || mirror === "net" ? mirror : exports.DEFAULT_SETTINGS.mirror,
+          releaseMode: releaseMode === "chapters" || releaseMode === "volumes" || releaseMode === "both" ? releaseMode : exports.DEFAULT_SETTINGS.releaseMode,
+          volumeFallback: volumeFallback != null ? volumeFallback : exports.DEFAULT_SETTINGS.volumeFallback,
+          chapterLanguages: chapterLanguages === null ? exports.DEFAULT_SETTINGS.chapterLanguages : asStringArray(chapterLanguages, exports.DEFAULT_SETTINGS.chapterLanguages),
+          showPageCount: showPageCount != null ? showPageCount : exports.DEFAULT_SETTINGS.showPageCount,
+          titleLanguage: titleLanguage === "romanized" || titleLanguage === "native" || titleLanguage === "en" ? titleLanguage : exports.DEFAULT_SETTINGS.titleLanguage,
+          adultMode: adultMode === "all" || adultMode === "safe" || adultMode === "follow" ? adultMode : exports.DEFAULT_SETTINGS.adultMode,
+          hiddenGenres: hiddenGenres === null ? exports.DEFAULT_SETTINGS.hiddenGenres : asStringArray(hiddenGenres, []),
+          hiddenTags: hiddenTags === null ? exports.DEFAULT_SETTINGS.hiddenTags : asStringArray(hiddenTags, []),
+          customHiddenTags: customHiddenTags != null ? customHiddenTags : exports.DEFAULT_SETTINGS.customHiddenTags,
+          homeRange: homeRange === "daily" || homeRange === "weekly" || homeRange === "monthly" ? homeRange : exports.DEFAULT_SETTINGS.homeRange,
+          homeTypes: parsedHomeTypes.length > 0 ? parsedHomeTypes : exports.DEFAULT_SETTINGS.homeTypes,
+          defaultVolumesFilter: defaultVolumesFilter === "with" || defaultVolumesFilter === "without" || defaultVolumesFilter === "any" ? defaultVolumesFilter : exports.DEFAULT_SETTINGS.defaultVolumesFilter,
+          bypassAccountFilters: bypassAccountFilters != null ? bypassAccountFilters : exports.DEFAULT_SETTINGS.bypassAccountFilters,
+          syncReadingProgress: syncReadingProgress != null ? syncReadingProgress : exports.DEFAULT_SETTINGS.syncReadingProgress
+        };
+      }
+      async function saveSettings(data) {
+        if (typeof ObjectStore === "undefined") {
+          return;
+        }
+        await Promise.all(Object.entries(data).map(async ([key, value]) => {
+          if (value === void 0 || value === null)
+            return;
+          if (MULTI_SELECT_KEYS.has(key)) {
+            const list = asStringArray(value, []);
+            await ObjectStore.set(key, list);
+            return;
+          }
+          await ObjectStore.set(key, value);
+        }));
+      }
+      async function buildSettingsForm(current, user) {
+        const genreOptions = constants_js_1.GENRE_NAMES.map((name) => ({ id: name, title: name }));
+        const tagOptions = constants_js_1.POPULAR_TAGS.map((tag) => ({
+          id: tag.name,
+          title: tag.name
+        }));
+        const [supportsText, supportsButton] = await Promise.all([
+          (0, types_1.appSupports)("formText"),
+          (0, types_1.appSupports)("formButton")
+        ]);
+        const mirrorHost = (0, constants_js_1.hostOf)(constants_js_1.BASE_URL);
+        const accountViews = [];
+        if (supportsText) {
+          accountViews.push((0, types_1.UIText)({
+            id: "account_status",
+            title: "Account",
+            text: user ? `Signed in as ${user.username}` : "Guest (not signed in)"
+          }));
+        }
+        accountViews.push((0, types_1.UIWebViewButton)({
+          title: user ? `Open ${mirrorHost} Account` : `Sign in to ${mirrorHost}`,
+          url: { url: `${constants_js_1.BASE_URL}/login` }
+        }));
+        if (supportsButton) {
+          accountViews.push((0, types_1.UIButton)({
+            id: "refresh_account",
+            title: "Refresh Account Status"
+          }));
+        }
+        if (user && supportsButton) {
+          accountViews.push((0, types_1.UIButton)({
+            id: "sign_out",
+            title: "Sign Out",
+            role: "destructive",
+            confirmation: "Sign out of your MangaDot account?"
+          }));
+        }
+        accountViews.push((0, types_1.UIToggle)({
+          id: exports.SETTING_KEYS.bypassAccountFilters,
+          title: "Bypass MangaDot Account Filters",
+          subtitle: "Ignore hidden genres and tags from your MangaDot account on Search.",
+          currentValue: current.bypassAccountFilters,
+          defaultValue: exports.DEFAULT_SETTINGS.bypassAccountFilters
+        }), (0, types_1.UIToggle)({
+          id: exports.SETTING_KEYS.syncReadingProgress,
+          title: "Sync Reading Progress",
+          subtitle: "Send read chapters and page progress back to your MangaDot account.",
+          currentValue: current.syncReadingProgress,
+          defaultValue: exports.DEFAULT_SETTINGS.syncReadingProgress
+        }));
+        const filteringFooter = !user ? "Adult Mode shows all content (SFW and 18+ together). Hidden genres and tags apply across Home, Feeds, and Search unless explicitly searched." : current.bypassAccountFilters ? "Adult Mode shows all content (SFW and 18+ together). MangaDot account filters are bypassed \u2014 only the filters above apply across Home, Feeds, and Search." : "Adult Mode shows all content (SFW and 18+ together). Your MangaDot account filters also apply automatically alongside these \u2014 enable Bypass MangaDot Account Filters under Account to ignore them.";
+        return {
+          sections: [
+            {
+              header: "Mirror",
+              views: [
+                (0, types_1.UIPicker)({
+                  id: exports.SETTING_KEYS.mirror,
+                  title: "Mirror",
+                  currentValue: current.mirror,
+                  defaultValue: exports.DEFAULT_SETTINGS.mirror,
+                  options: Object.keys(constants_js_1.MIRRORS).map((id) => ({
+                    id,
+                    title: (0, constants_js_1.hostOf)(constants_js_1.MIRRORS[id])
+                  }))
+                })
+              ]
+            },
+            {
+              header: "Account",
+              footer: "Optional. Sign in via WebView (supports 2FA; passkeys aren't supported) to unlock For You, Bookmark Updates, Continue Reading, library badges, and progress sync.",
+              views: accountViews
+            },
+            {
+              header: "Chapters & Volumes",
+              footer: "Leave Chapter Languages empty to show uploads in every language.",
+              views: [
+                (0, types_1.UIPicker)({
+                  id: exports.SETTING_KEYS.releaseMode,
+                  title: "Release Display Mode",
+                  currentValue: current.releaseMode,
+                  defaultValue: exports.DEFAULT_SETTINGS.releaseMode,
+                  options: [
+                    { id: "both", title: "Chapters & Volumes" },
+                    { id: "chapters", title: "Chapters Only" },
+                    { id: "volumes", title: "Volumes Only" }
+                  ]
+                }),
+                (0, types_1.UIToggle)({
+                  id: exports.SETTING_KEYS.volumeFallback,
+                  title: "Fallback to Chapters",
+                  subtitle: "In Volumes Only mode, show chapters when a series has no volumes.",
+                  currentValue: current.volumeFallback,
+                  defaultValue: exports.DEFAULT_SETTINGS.volumeFallback
+                }),
+                (0, types_1.UISelect)({
+                  id: exports.SETTING_KEYS.chapterLanguages,
+                  title: "Chapter & Volume Languages",
+                  currentValue: {
+                    include: current.chapterLanguages,
+                    exclude: []
+                  },
+                  defaultValue: {
+                    include: exports.DEFAULT_SETTINGS.chapterLanguages,
+                    exclude: []
+                  },
+                  options: constants_js_1.LANGUAGE_OPTIONS,
+                  exclude: false
+                }),
+                (0, types_1.UIToggle)({
+                  id: exports.SETTING_KEYS.showPageCount,
+                  title: "Show Page Count",
+                  subtitle: "Append page counts to chapter and volume titles.",
+                  currentValue: current.showPageCount,
+                  defaultValue: exports.DEFAULT_SETTINGS.showPageCount
+                })
+              ]
+            },
+            {
+              header: "Content Filtering",
+              footer: filteringFooter,
+              views: [
+                (0, types_1.UIPicker)({
+                  id: exports.SETTING_KEYS.adultMode,
+                  title: "Adult Mode",
+                  subtitle: "Choose whether 18+ titles are included alongside regular series.",
+                  currentValue: current.adultMode,
+                  defaultValue: exports.DEFAULT_SETTINGS.adultMode,
+                  options: [
+                    { id: "follow", title: "Follow Safe Mode" },
+                    { id: "all", title: "All Content (18+)" },
+                    { id: "safe", title: "Safe Only" }
+                  ]
+                }),
+                (0, types_1.UISelect)({
+                  id: exports.SETTING_KEYS.hiddenGenres,
+                  title: "Hidden Genres",
+                  currentValue: {
+                    include: current.hiddenGenres,
+                    exclude: []
+                  },
+                  defaultValue: {
+                    include: [],
+                    exclude: []
+                  },
+                  options: genreOptions,
+                  exclude: false
+                }),
+                (0, types_1.UISelect)({
+                  id: exports.SETTING_KEYS.hiddenTags,
+                  title: "Hidden Tags",
+                  currentValue: {
+                    include: current.hiddenTags,
+                    exclude: []
+                  },
+                  defaultValue: {
+                    include: [],
+                    exclude: []
+                  },
+                  options: tagOptions,
+                  exclude: false
+                }),
+                (0, types_1.UITextField)({
+                  id: exports.SETTING_KEYS.customHiddenTags,
+                  title: "Custom Hidden Tags",
+                  subtitle: "Comma-separated tag names to hide from MangaDot.",
+                  placeholder: "e.g. Netorare, Gore",
+                  currentValue: current.customHiddenTags,
+                  defaultValue: exports.DEFAULT_SETTINGS.customHiddenTags
+                })
+              ]
+            },
+            {
+              header: "Display",
+              views: [
+                (0, types_1.UIPicker)({
+                  id: exports.SETTING_KEYS.titleLanguage,
+                  title: "Title Language",
+                  currentValue: current.titleLanguage,
+                  defaultValue: exports.DEFAULT_SETTINGS.titleLanguage,
+                  options: [
+                    { id: "en", title: "English" },
+                    { id: "romanized", title: "Romanized" },
+                    { id: "native", title: "Native" }
+                  ]
+                })
+              ]
+            },
+            {
+              header: "Home & Browse",
+              views: [
+                (0, types_1.UIPicker)({
+                  id: exports.SETTING_KEYS.homeRange,
+                  title: "Home Time Range",
+                  currentValue: current.homeRange,
+                  defaultValue: exports.DEFAULT_SETTINGS.homeRange,
+                  options: [
+                    { id: "daily", title: "Day" },
+                    { id: "weekly", title: "Week" },
+                    { id: "monthly", title: "Month" }
+                  ]
+                }),
+                (0, types_1.UISelect)({
+                  id: exports.SETTING_KEYS.homeTypes,
+                  title: "Home Content Types",
+                  currentValue: {
+                    include: current.homeTypes,
+                    exclude: []
+                  },
+                  defaultValue: {
+                    include: exports.DEFAULT_SETTINGS.homeTypes,
+                    exclude: []
+                  },
+                  options: constants_js_1.HOME_TYPE_OPTIONS,
+                  exclude: false
+                }),
+                (0, types_1.UIPicker)({
+                  id: exports.SETTING_KEYS.defaultVolumesFilter,
+                  title: "Default Browse Volume Filter",
+                  currentValue: current.defaultVolumesFilter,
+                  defaultValue: exports.DEFAULT_SETTINGS.defaultVolumesFilter,
+                  options: [
+                    { id: "any", title: "All" },
+                    { id: "with", title: "Has Volumes" },
+                    { id: "without", title: "No Volumes" }
+                  ]
+                })
+              ]
+            }
+          ]
+        };
+      }
+    }
+  });
+
+  // __temp__/sources/mangadot/turbo.js
+  var require_turbo = __commonJS({
+    "__temp__/sources/mangadot/turbo.js"(exports) {
+      "use strict";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.decodeTurboStreamText = decodeTurboStreamText;
+      exports.decodeTurboStream = decodeTurboStream;
+      function decodeTurboStreamText(rawText) {
+        const lines = rawText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+        if (lines.length === 0) {
+          return void 0;
+        }
+        const parsedFirst = JSON.parse(lines[0]);
+        if (!Array.isArray(parsedFirst) || parsedFirst.length === 0) {
+          return parsedFirst;
+        }
+        const flat = [...parsedFirst];
+        const promises = /* @__PURE__ */ new Map();
+        for (let i = 1; i < lines.length; i += 1) {
+          const line = lines[i];
+          const colon = line.indexOf(":");
+          if (colon <= 1)
+            continue;
+          const head = line.slice(0, colon);
+          const body = line.slice(colon + 1);
+          if (!head.startsWith("P"))
+            continue;
+          const slot = Number(head.slice(1));
+          if (!Number.isInteger(slot))
+            continue;
+          try {
+            const value = JSON.parse(body);
+            if (Array.isArray(value)) {
+              const start = flat.length;
+              flat.push(...value);
+              promises.set(slot, start);
+            } else if (typeof value === "number") {
+              promises.set(slot, value);
+            } else {
+              const start = flat.length;
+              flat.push(value);
+              promises.set(slot, start);
+            }
+          } catch {
+          }
+        }
+        return resolveFlatArray(flat, promises);
+      }
+      function decodeTurboStream(payload) {
+        if (typeof payload === "string") {
+          return decodeTurboStreamText(payload);
+        }
+        if (!Array.isArray(payload) || payload.length === 0) {
+          return payload;
+        }
+        return resolveFlatArray(payload, /* @__PURE__ */ new Map());
+      }
+      function resolveFlatArray(flat, promises) {
+        const cache = /* @__PURE__ */ new Map();
+        const resolve = (index) => {
+          if (index === -5)
+            return null;
+          if (index === -7)
+            return void 0;
+          if (index < 0 || index >= flat.length)
+            return void 0;
+          if (cache.has(index))
+            return cache.get(index);
+          const raw = flat[index];
+          if (raw === null || typeof raw !== "object") {
+            return raw;
+          }
+          if (Array.isArray(raw)) {
+            if (raw.length === 2 && raw[0] === "D" && typeof raw[1] === "number") {
+              const date = new Date(raw[1]);
+              cache.set(index, date);
+              return date;
+            }
+            if (raw.length === 2 && raw[0] === "P" && typeof raw[1] === "number") {
+              const target = promises.get(raw[1]);
+              const resolved = target !== void 0 ? resolve(target) : void 0;
+              cache.set(index, resolved);
+              return resolved;
+            }
+            if (raw.length === 2 && raw[0] === "Z" && typeof raw[1] === "number") {
+              const resolved = resolve(raw[1]);
+              cache.set(index, resolved);
+              return resolved;
+            }
+            const list = [];
+            cache.set(index, list);
+            for (const item of raw) {
+              list.push(typeof item === "number" ? resolve(item) : item);
+            }
+            return list;
+          }
+          const record = {};
+          cache.set(index, record);
+          for (const [key, value] of Object.entries(raw)) {
+            if (key.startsWith("_")) {
+              const resolvedKey = resolve(Number(key.slice(1)));
+              if (typeof resolvedKey === "string") {
+                record[resolvedKey] = typeof value === "number" ? resolve(value) : value;
+              }
+            } else {
+              record[key] = value;
+            }
+          }
+          return record;
+        };
+        return resolve(0);
+      }
+    }
+  });
+
+  // __temp__/sources/mangadot/index.js
+  var require_mangadot = __commonJS({
+    "__temp__/sources/mangadot/index.js"(exports) {
+      "use strict";
+      "use httpclient";
+      init_Buffer();
+      init_process();
+      Object.defineProperty(exports, "__esModule", { value: true });
+      var types_1 = require_types();
+      var account_js_1 = require_account();
+      var constants_js_1 = require_constants();
+      var parsers_js_1 = require_parsers();
+      var settings_js_1 = require_settings();
+      var turbo_js_1 = require_turbo();
+      var MAX_CURSOR_CACHE_SIZE = 100;
+      var MAX_PAGE_COUNT_CACHE_SIZE = 500;
+      var MAX_DETAIL_CACHE_SIZE = 20;
+      var ACCOUNT_CACHE_TTL_MS = 5 * 6e4;
+      var CONTENT_CACHE_TTL_MS = 5 * 6e4;
+      var PROGRESS_CACHE_TTL_MS = 15e3;
+      var SEARCH_SHARE_TTL_MS = 1e4;
+      var MAX_SEARCH_SHARE_SIZE = 30;
+      var ACCOUNT_ROWS_FRESH_MS = 3e4;
+      var ACCOUNT_ROWS_STALE_MS = 10 * 6e4;
+      var LAST_SIGNED_IN_KEY = "last_signed_in";
+      var HOME_ACCOUNT_ROWS_KEY = "home_account_rows";
+      var ACCOUNT_ROW_IDS = [
+        "continue_reading",
+        "bookmark_updates",
+        "for_you",
+        "following_reads"
+      ];
+      var PROGRESS_UPDATE_INTERVAL_MS = 3e4;
+      var SharedValue = class {
+        constructor(freshMs, staleMs) {
+          __publicField(this, "freshMs");
+          __publicField(this, "staleMs");
+          __publicField(this, "key", null);
+          __publicField(this, "value", null);
+          __publicField(this, "inFlight", null);
+          this.freshMs = freshMs;
+          this.staleMs = staleMs;
+        }
+        clear() {
+          this.key = null;
+          this.value = null;
+          this.inFlight = null;
+        }
+        /** Fetches unless the value is fresh or a fetch is already running. */
+        refresh(key, fetcher) {
+          if (this.key !== key) {
+            this.clear();
+            this.key = key;
+          }
+          if (this.value && Date.now() - this.value.at < this.freshMs) {
+            return Promise.resolve(this.value.data);
+          }
+          if (this.inFlight)
+            return this.inFlight;
+          const request = fetcher().then((data) => {
+            if (this.inFlight === request) {
+              this.value = { data, at: Date.now() };
+              this.inFlight = null;
+            }
+            return data;
+          }, (error) => {
+            if (this.inFlight === request)
+              this.inFlight = null;
+            throw error;
+          });
+          this.inFlight = request;
+          return request;
+        }
+        /** Whether `get` can answer right away for this key. */
+        has(key) {
+          return this.key === key && this.value !== null && Date.now() - this.value.at < this.staleMs;
+        }
+        /** Like refresh, but answers with a stale value right away when it has one. */
+        get(key, fetcher) {
+          const request = this.refresh(key, fetcher);
+          const cached = this.value;
+          if (this.key === key && cached && Date.now() - cached.at < this.staleMs) {
+            request.catch(() => void 0);
+            return Promise.resolve(cached.data);
+          }
+          return request;
+        }
+      };
+      var MangaDotSource = class {
+        constructor() {
+          __publicField(this, "client", new HttpClient({
+            baseUrl: constants_js_1.BASE_URL,
+            headers: {
+              Referer: `${constants_js_1.BASE_URL}/`
+            },
+            cloudflareResolutionURL: `${constants_js_1.BASE_URL}/`
+          }));
+          __publicField(this, "mirrorInstalled", this.client.interceptors.request.use((request) => this.applyMirror(request)));
+          __publicField(this, "searchCursors", /* @__PURE__ */ new Map());
+          __publicField(this, "chapterPageCounts", /* @__PURE__ */ new Map());
+          __publicField(this, "completedUploads", /* @__PURE__ */ new Set());
+          /** Chapters whose first page turn has sent the view + opened pings. */
+          __publicField(this, "openedUploads", /* @__PURE__ */ new Set());
+          /** Series ID reported by the images endpoint, per chapter/volume upload. */
+          __publicField(this, "uploadMangaIds", /* @__PURE__ */ new Map());
+          /** When the last mid-chapter progress update was sent, per chapter. */
+          __publicField(this, "lastProgressSentAt", /* @__PURE__ */ new Map());
+          __publicField(this, "settingsCache", null);
+          __publicField(this, "settingsInFlight", null);
+          __publicField(this, "sessionCache", null);
+          __publicField(this, "sessionInFlight", null);
+          __publicField(this, "statusMapCache", null);
+          __publicField(this, "statusMapInFlight", null);
+          __publicField(this, "detailCache", /* @__PURE__ */ new Map());
+          __publicField(this, "detailInFlight", /* @__PURE__ */ new Map());
+          /** Series whose cached progress is outdated by a progress write. */
+          __publicField(this, "progressStale", /* @__PURE__ */ new Set());
+          __publicField(this, "accountRows", new SharedValue(ACCOUNT_ROWS_FRESH_MS, ACCOUNT_ROWS_STALE_MS));
+          __publicField(this, "followingReads", new SharedValue(ACCOUNT_ROWS_FRESH_MS, ACCOUNT_ROWS_STALE_MS));
+          /** Whether the last session check found a signed-in user (persisted). */
+          __publicField(this, "lastSignedIn", null);
+          /** Set when the account may have changed, until a session check finishes. */
+          __publicField(this, "signedInUnknown", false);
+          /** Account Home rows that had titles last time (persisted). */
+          __publicField(this, "knownAccountRows");
+          __publicField(this, "searchShared", /* @__PURE__ */ new Map());
+        }
+        getConfiguration() {
+          return {
+            // No imageReferer: MangaDot blocks .jpg/.png covers whose Referer is the
+            // other mirror, and Suwatte may keep the Referer from load time after a
+            // mirror switch. Covers and pages load fine without one on both mirrors.
+            endpoint: ["anilist", "mal", "kitsu", "mangaupdates", "mangadex"],
+            urlHosts: constants_js_1.MIRROR_HOSTS
+          };
+        }
+        /**
+         * Sends every request to the selected mirror. The app keeps cookies per
+         * domain, so each mirror uses its own login.
+         */
+        async applyMirror(request) {
+          await this.getSettings();
+          request.url = (0, constants_js_1.toMirrorUrl)(request.url);
+          const referer = request.headers.get("Referer");
+          if (referer)
+            request.headers.set("Referer", (0, constants_js_1.toMirrorUrl)(referer));
+          return request;
+        }
+        invalidateAccountCaches() {
+          this.sessionCache = null;
+          this.sessionInFlight = null;
+          this.statusMapCache = null;
+          this.statusMapInFlight = null;
+          this.detailCache.clear();
+          this.detailInFlight.clear();
+          this.progressStale.clear();
+          this.searchCursors.clear();
+          this.searchShared.clear();
+          this.accountRows.clear();
+          this.followingReads.clear();
+          this.signedInUnknown = true;
+        }
+        /** GET /api/search, sharing identical in-flight or very recent requests. */
+        fetchSearchShared(params) {
+          const key = JSON.stringify(params);
+          const now = Date.now();
+          const existing = this.searchShared.get(key);
+          if (existing && now - existing.at < SEARCH_SHARE_TTL_MS) {
+            return existing.promise;
+          }
+          const promise = this.fetchJson("/api/search", params);
+          promise.catch(() => {
+            var _a;
+            if (((_a = this.searchShared.get(key)) == null ? void 0 : _a.promise) === promise) {
+              this.searchShared.delete(key);
+            }
+          });
+          this.searchShared.delete(key);
+          if (this.searchShared.size >= MAX_SEARCH_SHARE_SIZE) {
+            const oldest = this.searchShared.keys().next().value;
+            if (oldest !== void 0)
+              this.searchShared.delete(oldest);
+          }
+          this.searchShared.set(key, { at: now, promise });
+          return promise;
+        }
+        async getSettings(forceRefresh = false) {
+          if (!forceRefresh && this.settingsCache) {
+            return this.settingsCache;
+          }
+          if (!forceRefresh && this.settingsInFlight) {
+            return this.settingsInFlight;
+          }
+          const request = (0, settings_js_1.readSettings)().then((settings) => {
+            (0, constants_js_1.setMirror)(settings.mirror);
+            this.settingsCache = settings;
+            return settings;
+          }).finally(() => {
+            if (this.settingsInFlight === request) {
+              this.settingsInFlight = null;
+            }
+          });
+          this.settingsInFlight = request;
+          return request;
+        }
+        async isSafeModeEnabled() {
+          if (typeof Application === "undefined") {
+            return true;
+          }
+          try {
+            const intent = await Application.getContentIntent();
+            return intent.isSafeModeEnabled;
+          } catch {
+            return true;
+          }
+        }
+        async shouldHideAdult(settings) {
+          if (settings.adultMode === "all")
+            return false;
+          if (settings.adultMode === "safe")
+            return true;
+          return this.isSafeModeEnabled();
+        }
+        async assertOk(response) {
+          if (response.ok)
+            return;
+          const cfMitigated = response.headers.get("cf-mitigated");
+          if (cfMitigated === "challenge" || response.status === 403 || response.status === 503) {
+            const body = await response.text().catch(() => "");
+            if (cfMitigated === "challenge" || body.includes("Just a moment") || body.includes("cf-browser-verification") || body.includes("challenge-platform")) {
+              throw new CloudflareError(`${constants_js_1.BASE_URL}/`);
+            }
+          }
+          throw new Error(`MangaDot request failed with status ${response.status}.`);
+        }
+        async fetchJson(path, params) {
+          const response = await this.client.get(path, params ? { params } : void 0);
+          await this.assertOk(response);
+          return await response.json();
+        }
+        async fetchTurboRoute(path, params) {
+          const response = await this.client.get(path, params ? { params } : void 0);
+          await this.assertOk(response);
+          return (0, turbo_js_1.decodeTurboStreamText)(await response.text());
+        }
+        async getSessionUser(forceRefresh = false) {
+          const now = Date.now();
+          if (!forceRefresh && this.sessionCache && now - this.sessionCache.at < ACCOUNT_CACHE_TTL_MS) {
+            return this.sessionCache.user;
+          }
+          if (!forceRefresh && this.sessionInFlight) {
+            return this.sessionInFlight;
+          }
+          const request = (async () => {
+            try {
+              const response = await this.client.get("/api/auth/get-session");
+              if (!response.ok) {
+                this.sessionCache = { user: null, at: Date.now() };
+                return null;
+              }
+              const payload = await response.json();
+              const user = (0, account_js_1.extractSessionUser)(payload);
+              this.sessionCache = { user, at: Date.now() };
+              return user;
+            } catch {
+              this.sessionCache = { user: null, at: Date.now() };
+              return null;
+            }
+          })().finally(() => {
+            if (this.sessionInFlight === request) {
+              this.sessionInFlight = null;
+            }
+          });
+          this.sessionInFlight = request;
+          return request;
+        }
+        async getStatusMap() {
+          const user = await this.getSessionUser();
+          if (!user)
+            return /* @__PURE__ */ new Map();
+          const now = Date.now();
+          if (this.statusMapCache && now - this.statusMapCache.at < ACCOUNT_CACHE_TTL_MS) {
+            return this.statusMapCache.map;
+          }
+          if (this.statusMapInFlight) {
+            return this.statusMapInFlight;
+          }
+          const request = (async () => {
+            try {
+              const response = await this.client.get("/api/lists/status-map");
+              if (!response.ok)
+                return /* @__PURE__ */ new Map();
+              const payload = await response.json();
+              const map = (0, account_js_1.buildStatusMap)(payload);
+              this.statusMapCache = { map, at: Date.now() };
+              return map;
+            } catch {
+              return /* @__PURE__ */ new Map();
+            }
+          })().finally(() => {
+            if (this.statusMapInFlight === request) {
+              this.statusMapInFlight = null;
+            }
+          });
+          this.statusMapInFlight = request;
+          return request;
+        }
+        applyStatusBadges(items, statusMap) {
+          if (statusMap.size === 0)
+            return items;
+          return items.map((item) => {
+            if (item.trackStatus !== void 0)
+              return item;
+            const status = statusMap.get(item.id);
+            return status !== void 0 ? { ...item, trackStatus: status } : item;
+          });
+        }
+        fetchFollowingReadsRaw() {
+          return this.followingReads.get("following", async () => {
+            var _a;
+            const data = await this.fetchJson("/api/discovery/following-reads", { limit: 30 });
+            return (_a = data.items) != null ? _a : [];
+          });
+        }
+        fetchAccountRows(hideAdult) {
+          const adult = hideAdult ? "0" : "both";
+          return this.accountRows.get(adult, async () => {
+            var _a;
+            const decoded = await this.fetchTurboRoute("/_root.data", { adult, _routes: "pages/HomePage" });
+            return (0, account_js_1.extractAccountHomeRows)((_a = decoded["pages/HomePage"]) == null ? void 0 : _a.data);
+          });
+        }
+        /**
+         * Signed-in state without a network request: the current session if known,
+         * otherwise the last session check (persisted). null when unknown.
+         */
+        async knownSignedIn() {
+          if (this.sessionCache)
+            return Boolean(this.sessionCache.user);
+          if (this.signedInUnknown)
+            return null;
+          if (this.lastSignedIn !== null)
+            return this.lastSignedIn;
+          if (typeof ObjectStore === "undefined")
+            return null;
+          const stored = await ObjectStore.boolean(LAST_SIGNED_IN_KEY).catch(() => null);
+          if (typeof stored !== "boolean")
+            return null;
+          this.lastSignedIn = stored;
+          return stored;
+        }
+        async rememberSignedIn(signedIn) {
+          this.signedInUnknown = false;
+          if (this.lastSignedIn === signedIn)
+            return;
+          this.lastSignedIn = signedIn;
+          if (typeof ObjectStore === "undefined")
+            return;
+          await ObjectStore.set(LAST_SIGNED_IN_KEY, signedIn).catch(() => void 0);
+        }
+        /** Session check that also updates the remembered signed-in state. */
+        async checkSignedIn() {
+          const user = await this.getSessionUser();
+          void this.rememberSignedIn(Boolean(user));
+          return Boolean(user);
+        }
+        async getKnownAccountRows() {
+          if (this.knownAccountRows !== void 0)
+            return this.knownAccountRows;
+          let rows = null;
+          if (typeof ObjectStore !== "undefined") {
+            const stored = await ObjectStore.get(HOME_ACCOUNT_ROWS_KEY).catch(() => null);
+            if (typeof stored === "string") {
+              try {
+                const parsed = JSON.parse(stored);
+                if (Array.isArray(parsed)) {
+                  rows = ACCOUNT_ROW_IDS.filter((id) => parsed.includes(id));
+                }
+              } catch {
+                rows = null;
+              }
+            }
+          }
+          this.knownAccountRows = rows;
+          return rows;
+        }
+        rememberAccountRows(rows) {
+          const current = this.knownAccountRows;
+          if (current && current.join(",") === rows.join(","))
+            return;
+          this.knownAccountRows = rows;
+          if (typeof ObjectStore === "undefined")
+            return;
+          void ObjectStore.set(HOME_ACCOUNT_ROWS_KEY, JSON.stringify(rows)).catch(() => void 0);
+        }
+        /**
+         * Starts loading signed-in Home rows while Home is being set up, so the
+         * rows are often ready by the time getItemPage runs. Skipped for guests.
+         */
+        prefetchAccountRows() {
+          void (async () => {
+            if (await this.knownSignedIn() !== true)
+              return;
+            const settings = await this.getSettings();
+            const hideAdult = await this.shouldHideAdult(settings);
+            await Promise.all([
+              this.fetchAccountRows(hideAdult),
+              this.fetchFollowingReadsRaw(),
+              this.getStatusMap()
+            ]);
+          })().catch(() => void 0);
+        }
+        accountRowSection(id) {
+          switch (id) {
+            case "continue_reading":
+              return {
+                id,
+                title: "Continue Reading",
+                style: types_1.PageSectionStyle.READABLE
+              };
+            case "bookmark_updates":
+              return {
+                id,
+                title: "Bookmark Updates",
+                style: types_1.PageSectionStyle.DEFAULT,
+                destination: (0, types_1.ItemListDestination)({ key: "bookmarks" }, "Bookmarks")
+              };
+            case "for_you":
+              return {
+                id,
+                title: "For You",
+                subtitle: "Recommended based on your account",
+                style: types_1.PageSectionStyle.DEFAULT,
+                destination: (0, types_1.ItemListDestination)({ key: "for_you" }, "For You")
+              };
+            case "following_reads":
+              return {
+                id,
+                title: "Following Reads",
+                subtitle: "What people you follow are reading",
+                style: types_1.PageSectionStyle.DEFAULT
+              };
+          }
+        }
+        /** Items for every account Home row; also remembers which rows had any. */
+        async fetchAccountRowItems(settings, hideAdult) {
+          const [accountRows, followingEntries, statusMap] = await Promise.all([
+            this.fetchAccountRows(hideAdult),
+            this.fetchFollowingReadsRaw().catch(() => []),
+            this.getStatusMap()
+          ]);
+          const empty = {
+            continue_reading: [],
+            bookmark_updates: [],
+            for_you: [],
+            following_reads: []
+          };
+          if (!accountRows.authenticated)
+            return empty;
+          const keepItem = (item) => !hideAdult || item.rating !== types_1.ContentRating.MATURE;
+          const items = {
+            continue_reading: this.applyStatusBadges(accountRows.history.map((entry) => (0, account_js_1.parseHistoryItem)(entry, settings.titleLanguage)).filter(keepItem), statusMap),
+            bookmark_updates: accountRows.bookmarkUpdates.map((entry) => (0, account_js_1.parseBookmarkUpdateItem)(entry, settings.titleLanguage)).filter(keepItem),
+            for_you: this.applyStatusBadges(accountRows.forYou.map((entry) => (0, parsers_js_1.parseMangaItem)(entry, settings.titleLanguage)).filter(keepItem), statusMap),
+            following_reads: this.applyStatusBadges(followingEntries.filter((entry) => entry.id != null || entry.manga_id != null).map((entry) => (0, parsers_js_1.parseMangaItem)(entry, settings.titleLanguage)).filter(keepItem), statusMap)
+          };
+          this.rememberAccountRows(ACCOUNT_ROW_IDS.filter((id) => items[id].length > 0));
+          return items;
+        }
+        /** Account rows with their items; rows without titles are left out. */
+        async fetchAccountHomeSections(settings, hideAdult) {
+          try {
+            const items = await this.fetchAccountRowItems(settings, hideAdult);
+            return ACCOUNT_ROW_IDS.filter((id) => items[id].length > 0).map((id) => ({ ...this.accountRowSection(id), items: items[id] }));
+          } catch {
+            return [];
+          }
+        }
+        /**
+         * Account rows for Home page 1. Uses loaded data when it's ready; otherwise
+         * returns the rows that had titles last time without items, so Suwatte
+         * shows them loading (getPageSectionItems fills them in).
+         */
+        async homeAccountSections(settings, hideAdult) {
+          var _a;
+          const signedIn = (_a = await this.knownSignedIn()) != null ? _a : await this.checkSignedIn();
+          if (!signedIn)
+            return [];
+          const ready = this.accountRows.has(hideAdult ? "0" : "both") && this.followingReads.has("following") && this.statusMapCache !== null && Date.now() - this.statusMapCache.at < ACCOUNT_CACHE_TTL_MS;
+          const known = ready ? null : await this.getKnownAccountRows();
+          if (!known)
+            return this.fetchAccountHomeSections(settings, hideAdult);
+          void this.fetchAccountRowItems(settings, hideAdult).catch(() => void 0);
+          return known.map((id) => this.accountRowSection(id));
+        }
+        storeCursor(key, cursor) {
+          if (this.searchCursors.size >= MAX_CURSOR_CACHE_SIZE) {
+            const oldest = this.searchCursors.keys().next().value;
+            if (oldest)
+              this.searchCursors.delete(oldest);
+          }
+          this.searchCursors.set(key, cursor);
+        }
+        buildOriginParam(homeTypes) {
+          if (homeTypes.length === 0 || homeTypes.length >= constants_js_1.HOME_TYPE_OPTIONS.length) {
+            return void 0;
+          }
+          const origins = homeTypes.flatMap((type) => {
+            var _a;
+            return (_a = constants_js_1.HOME_TYPE_ORIGINS[type]) != null ? _a : [];
+          });
+          return origins.length > 0 ? origins.join(",") : void 0;
+        }
+        buildBrowseOriginFilter(homeTypes) {
+          const originParam = this.buildOriginParam(homeTypes);
+          if (!originParam)
+            return void 0;
+          return { include: originParam.split(","), exclude: [] };
+        }
+        combineIncludeExclude(...values) {
+          const include = [];
+          const exclude = [];
+          for (const value of values) {
+            if (!value || typeof value !== "object")
+              continue;
+            const entry = value;
+            if (Array.isArray(entry.include))
+              include.push(...entry.include);
+            if (Array.isArray(entry.exclude))
+              exclude.push(...entry.exclude);
+          }
+          return { include, exclude };
+        }
+        mergeIncludeExclude(value, globalExcludes, extraText) {
+          const includes = /* @__PURE__ */ new Set();
+          const excludes = /* @__PURE__ */ new Set();
+          if (value && typeof value === "object") {
+            const { include = [], exclude = [] } = value;
+            for (const item of include) {
+              if (item.trim())
+                includes.add(item.trim());
+            }
+            for (const item of exclude) {
+              if (item.trim())
+                excludes.add(item.trim());
+            }
+          }
+          if (extraText) {
+            for (const token of (0, settings_js_1.parseCommaList)(extraText)) {
+              if (token.startsWith("-")) {
+                const name = token.slice(1).trim();
+                if (name)
+                  excludes.add(name);
+              } else {
+                includes.add(token);
+              }
+            }
+          }
+          const includedLower = new Set(Array.from(includes).map((item) => item.toLowerCase()));
+          for (const hidden of globalExcludes) {
+            if (!includedLower.has(hidden.toLowerCase())) {
+              excludes.add(hidden);
+            }
+          }
+          const terms = [
+            ...Array.from(includes),
+            ...Array.from(excludes).map((item) => `-${item}`)
+          ];
+          return terms.length > 0 ? terms.join(",") : void 0;
+        }
+        async getHomePage() {
+          this.prefetchAccountRows();
+          const known = await this.knownSignedIn();
+          const sessionCheck = this.checkSignedIn();
+          const user = known != null ? known : await sessionCheck.catch(() => false);
+          if (known !== null)
+            sessionCheck.catch(() => void 0);
+          const feeds = [
+            {
+              id: "home",
+              title: "Home",
+              content: { page: "home" }
+            }
+          ];
+          if (user) {
+            feeds.push({
+              id: "bookmarks",
+              title: "Bookmarks",
+              content: { list: { key: "bookmarks" } }
+            });
+          }
+          feeds.push({
+            id: "latest",
+            title: "Latest",
+            content: { list: { key: "latest_updates" } }
+          }, {
+            id: "has_volumes",
+            title: "Has Volumes",
+            content: { list: { key: "has_volumes" } }
+          }, {
+            id: "completed",
+            title: "Completed",
+            content: { list: { key: "completed" } }
+          }, {
+            id: "longstrip",
+            title: "Long Strip",
+            content: { list: { key: "longstrip" } }
+          }, {
+            id: "oneshots",
+            title: "One Shots",
+            content: { list: { key: "oneshots" } }
+          });
+          return { feeds };
+        }
+        async getItemPage(key, page) {
+          var _a;
+          if (key !== "home") {
+            return { sections: [], isLastPage: true };
+          }
+          const settings = await this.getSettings();
+          const originFilter = this.buildBrowseOriginFilter(settings.homeTypes);
+          const browseRequest = {
+            sort: { key: "latest", ascending: false },
+            filters: originFilter ? { origin: originFilter } : {}
+          };
+          if (page > 1) {
+            const next = await this.getSearchResults(browseRequest, page);
+            if (next.items.length === 0) {
+              return { sections: [], isLastPage: true };
+            }
+            return {
+              sections: [
+                {
+                  id: `browse_all_${page}`,
+                  title: `More Titles \xB7 Page ${page}`,
+                  style: types_1.PageSectionStyle.GRID,
+                  items: next.items
+                }
+              ],
+              isLastPage: Boolean(next.isLastPage)
+            };
+          }
+          const hideAdult = await this.shouldHideAdult(settings);
+          const accountSections = await this.homeAccountSections(settings, hideAdult);
+          const rangeSubtitle = (_a = constants_js_1.HOME_RANGE_LABELS[settings.homeRange]) != null ? _a : "This week";
+          const hiddenGenresLower = new Set(settings.hiddenGenres.map((genre) => genre.toLowerCase()));
+          const genreItems = constants_js_1.POPULAR_GENRES.filter((genre) => !hiddenGenresLower.has(genre.toLowerCase())).map((genre) => ({
+            id: `genre:${genre}`,
+            title: genre,
+            rating: types_1.ContentRating.EVERYONE,
+            destination: (0, types_1.SearchDestination)({ filters: { genres: { include: [genre], exclude: [] } } }, genre)
+          }));
+          const sections = [
+            ...accountSections,
+            {
+              id: "latest_updates",
+              title: "Latest Updates",
+              style: types_1.PageSectionStyle.DEFAULT,
+              destination: (0, types_1.ItemListDestination)({ key: "latest_updates" }, "Latest Updates")
+            },
+            {
+              id: "most_tracked",
+              title: "Most Tracked",
+              subtitle: rangeSubtitle,
+              style: types_1.PageSectionStyle.RANKED,
+              destination: (0, types_1.ItemListDestination)({ key: "most_tracked" }, "Most Tracked")
+            },
+            {
+              id: "recently_added",
+              title: "Recently Added",
+              subtitle: rangeSubtitle,
+              style: types_1.PageSectionStyle.DEFAULT,
+              destination: (0, types_1.ItemListDestination)({ key: "recently_added" }, "Recently Added")
+            },
+            {
+              id: "top_rated",
+              title: "Top Rated",
+              subtitle: rangeSubtitle,
+              style: types_1.PageSectionStyle.DEFAULT,
+              destination: (0, types_1.ItemListDestination)({ key: "top_rated" }, "Top Rated")
+            },
+            {
+              id: "has_volumes",
+              title: "Has Volumes",
+              subtitle: "Series with volume uploads",
+              style: types_1.PageSectionStyle.DEFAULT,
+              destination: (0, types_1.ItemListDestination)({ key: "has_volumes" }, "Has Volumes")
+            }
+          ];
+          if (genreItems.length > 0) {
+            sections.push({
+              id: "popular_genres",
+              title: "Popular Genres",
+              style: types_1.PageSectionStyle.TAG_GRID,
+              items: genreItems
+            });
+          }
+          sections.push({
+            id: "browse_all_1",
+            title: "Browse Latest",
+            style: types_1.PageSectionStyle.GRID,
+            destination: (0, types_1.ItemListDestination)({ key: "latest_updates" }, "Latest Updates")
+          });
+          return {
+            sections,
+            isLastPage: false
+          };
+        }
+        async getPageSectionItems(sectionKey, _pageKey) {
+          var _a, _b, _c;
+          const settings = await this.getSettings();
+          if (ACCOUNT_ROW_IDS.includes(sectionKey)) {
+            const hideAdult2 = await this.shouldHideAdult(settings);
+            const items2 = await this.fetchAccountRowItems(settings, hideAdult2);
+            return items2[sectionKey];
+          }
+          if (sectionKey === "browse_all_1") {
+            const originFilter = this.buildBrowseOriginFilter(settings.homeTypes);
+            const result = await this.getSearchResults({
+              sort: { key: "latest", ascending: false },
+              filters: originFilter ? { origin: originFilter } : {}
+            }, 1);
+            return result.items;
+          }
+          const statusMapPromise = this.getStatusMap();
+          const hideAdult = await this.shouldHideAdult(settings);
+          const hiddenTags = (0, settings_js_1.getAllHiddenTags)(settings);
+          const hasGlobalTermFilters = settings.hiddenGenres.length > 0 || hiddenTags.length > 0;
+          if (sectionKey === "has_volumes") {
+            const params2 = {
+              sortBy: "latest",
+              sortOrder: "desc",
+              has_volumes: "1",
+              lang: "all",
+              limit: constants_js_1.SECTION_LIMIT
+            };
+            const origin2 = this.buildOriginParam(settings.homeTypes);
+            if (origin2)
+              params2.origin = origin2;
+            const genres = this.mergeIncludeExclude(void 0, settings.hiddenGenres);
+            if (genres)
+              params2.genres = genres;
+            const tags = this.mergeIncludeExclude(void 0, hiddenTags);
+            if (tags)
+              params2.tags = tags;
+            if (settings.bypassAccountFilters)
+              params2.filters = "off";
+            if (hideAdult)
+              params2.hide_adult = "1";
+            const data2 = await this.fetchSearchShared(params2);
+            const items2 = ((_a = data2.manga_list) != null ? _a : []).map((entry) => (0, parsers_js_1.parseMangaItem)(entry, settings.titleLanguage)).filter((item) => !hideAdult || item.rating !== types_1.ContentRating.MATURE);
+            return this.applyStatusBadges(items2, await statusMapPromise);
+          }
+          if (hasGlobalTermFilters || settings.bypassAccountFilters) {
+            const sortBy = sectionKey === "most_tracked" ? "tracked" : sectionKey === "top_rated" ? "rating" : "latest";
+            const params2 = {
+              sortBy,
+              sortOrder: "desc",
+              lang: "all",
+              limit: constants_js_1.SECTION_LIMIT
+            };
+            const origin2 = this.buildOriginParam(settings.homeTypes);
+            if (origin2)
+              params2.origin = origin2;
+            const genres = this.mergeIncludeExclude(void 0, settings.hiddenGenres);
+            if (genres)
+              params2.genres = genres;
+            const tags = this.mergeIncludeExclude(void 0, hiddenTags);
+            if (tags)
+              params2.tags = tags;
+            if (settings.bypassAccountFilters)
+              params2.filters = "off";
+            if (hideAdult)
+              params2.hide_adult = "1";
+            const data2 = await this.fetchSearchShared(params2);
+            const items2 = ((_b = data2.manga_list) != null ? _b : []).map((entry) => (0, parsers_js_1.parseMangaItem)(entry, settings.titleLanguage)).filter((item) => !hideAdult || item.rating !== types_1.ContentRating.MATURE);
+            return this.applyStatusBadges(items2, await statusMapPromise);
+          }
+          const params = {
+            id: sectionKey,
+            adult: hideAdult ? "0" : "both",
+            limit: constants_js_1.SECTION_LIMIT
+          };
+          const origin = this.buildOriginParam(settings.homeTypes);
+          if (origin)
+            params.origin = origin;
+          if (sectionKey === "most_tracked" || sectionKey === "recently_added" || sectionKey === "top_rated") {
+            params.range = settings.homeRange;
+          }
+          const data = await this.fetchJson("/api/manga/section", params);
+          const items = ((_c = data.items) != null ? _c : []).map((entry) => (0, parsers_js_1.parseMangaItem)(entry, settings.titleLanguage)).filter((item) => !hideAdult || item.rating !== types_1.ContentRating.MATURE);
+          return this.applyStatusBadges(items, await statusMapPromise);
+        }
+        async getCustomFeeds() {
+          return [
+            {
+              id: "has_volumes",
+              title: "Has Volumes",
+              content: { list: { key: "has_volumes" } }
+            },
+            {
+              id: "completed",
+              title: "Completed",
+              content: { list: { key: "completed" } }
+            },
+            {
+              id: "longstrip",
+              title: "Long Strip",
+              content: { list: { key: "longstrip" } }
+            },
+            {
+              id: "oneshots",
+              title: "One Shots",
+              content: { list: { key: "oneshots" } }
+            }
+          ];
+        }
+        async getItemList(request, page) {
+          var _a, _b, _c, _d, _e;
+          if (request.key === "for_you") {
+            const settings = await this.getSettings();
+            const statusMapPromise = this.getStatusMap();
+            const hideAdult = await this.shouldHideAdult(settings);
+            const data = await this.fetchJson("/api/manga/for-you", {
+              limit: 100,
+              adult: hideAdult ? "0" : "both"
+            });
+            const items = this.applyStatusBadges(((_a = data.items) != null ? _a : []).filter((entry) => entry.id != null || entry.manga_id != null).map((entry) => (0, parsers_js_1.parseMangaItem)(entry, settings.titleLanguage)).filter((item) => !hideAdult || item.rating !== types_1.ContentRating.MATURE), await statusMapPromise);
+            return { items, isLastPage: true };
+          }
+          const searchRequest = {
+            sort: request.sort,
+            filters: {}
+          };
+          switch (request.key) {
+            case "bookmarks":
+              (_b = searchRequest.sort) != null ? _b : searchRequest.sort = { key: "latest", ascending: false };
+              searchRequest.filters = { library: "in" };
+              break;
+            case "most_tracked":
+              (_c = searchRequest.sort) != null ? _c : searchRequest.sort = { key: "tracked", ascending: false };
+              break;
+            case "top_rated":
+              (_d = searchRequest.sort) != null ? _d : searchRequest.sort = { key: "rating", ascending: false };
+              break;
+            case "has_volumes":
+              searchRequest.filters = { volumes: "with" };
+              break;
+            case "completed":
+              searchRequest.filters = { status: "Completed" };
+              break;
+            case "longstrip":
+              searchRequest.filters = { longstrip: true };
+              break;
+            case "oneshots":
+              searchRequest.filters = { origin: { include: ["ONESHOT"], exclude: [] } };
+              break;
+            case "latest_updates":
+            case "recently_added":
+            default:
+              (_e = searchRequest.sort) != null ? _e : searchRequest.sort = { key: "latest", ascending: false };
+              break;
+          }
+          return this.getSearchResults(searchRequest, page);
+        }
+        async getSortOptions() {
+          return {
+            options: constants_js_1.SORT_OPTIONS
+          };
+        }
+        async getSearchScopes() {
+          const user = await this.getSessionUser();
+          return {
+            defaultScopeId: "series",
+            scopes: [
+              { id: "series", title: "Series" },
+              {
+                id: "bookmarks",
+                title: "Bookmarks",
+                setupState: user ? { ready: true } : {
+                  ready: false,
+                  message: "Sign in to MangaDot in Settings to browse your bookmarks."
+                }
+              }
+            ]
+          };
+        }
+        async getSearchOptions(scopeId) {
+          const [filters, sortOptions] = await Promise.all([
+            this.getSearchFilters(),
+            this.getSortOptions()
+          ]);
+          if (scopeId === "bookmarks") {
+            const bookmarkStatusFilter = filters.find((filter) => filter.id === "bookmark_status");
+            const rest = filters.filter((filter) => filter.id !== "library" && filter.id !== "bookmark_status");
+            return {
+              filters: bookmarkStatusFilter ? [bookmarkStatusFilter, ...rest] : rest,
+              sortOptions
+            };
+          }
+          return { filters, sortOptions };
+        }
+        async getSearchFilters() {
+          const settings = await this.getSettings();
+          const hideAdult = await this.shouldHideAdult(settings);
+          const genreOptions = constants_js_1.GENRE_NAMES.filter((name) => !constants_js_1.DEMOGRAPHIC_SET.has(name) && (!hideAdult || !constants_js_1.ADULT_GENRES.has(name))).map((name) => ({ id: name, title: name }));
+          const tagOptions = constants_js_1.POPULAR_TAGS.filter((tag) => !hideAdult || !tag.adult).map((tag) => ({ id: tag.name, title: tag.name }));
+          const ratingOptions = hideAdult ? constants_js_1.CONTENT_RATING_OPTIONS.filter((option) => option.id === "safe" || option.id === "suggestive") : constants_js_1.CONTENT_RATING_OPTIONS;
+          return [
+            (0, types_1.SearchFilter)("demographics", "Demographics", (0, types_1.SelectFilter)(constants_js_1.DEMOGRAPHIC_OPTIONS, true)),
+            (0, types_1.SearchFilter)("genres", "Genres", (0, types_1.SelectFilter)(genreOptions, true)),
+            (0, types_1.SearchFilter)("tags", "Popular Tags", (0, types_1.SelectFilter)(tagOptions, true)),
+            (0, types_1.SearchFilter)("custom_tags", "Custom Tags", (0, types_1.TextFilter)(), "Comma-separated tags; prefix with - to exclude"),
+            (0, types_1.SearchFilter)("origin", "Type", (0, types_1.SelectFilter)(constants_js_1.ORIGIN_OPTIONS, false)),
+            (0, types_1.SearchFilter)("status", "Status", (0, types_1.PickerFilter)(constants_js_1.STATUS_OPTIONS)),
+            (0, types_1.SearchFilter)("content_rating", "Content Rating", (0, types_1.SelectFilter)(ratingOptions, true)),
+            (0, types_1.SearchFilter)("volumes", "Volumes", (0, types_1.PickerFilter)(constants_js_1.VOLUME_FILTER_OPTIONS)),
+            (0, types_1.SearchFilter)("scanlator", "Scanlator", (0, types_1.PickerFilter)(constants_js_1.SCANLATOR_OPTIONS)),
+            (0, types_1.SearchFilter)("library", "MangaDot Library", (0, types_1.PickerFilter)(constants_js_1.LIBRARY_FILTER_OPTIONS), "Requires signing in to MangaDot"),
+            (0, types_1.SearchFilter)("bookmark_status", "Bookmark Status", (0, types_1.PickerFilter)(constants_js_1.BOOKMARK_STATUS_OPTIONS), "Filter your MangaDot bookmarks by reading status"),
+            (0, types_1.SearchFilter)("lang", "Chapter Language", (0, types_1.SelectFilter)(constants_js_1.LANGUAGE_OPTIONS, false)),
+            (0, types_1.SearchFilter)("min_rating", "Minimum Rating", (0, types_1.PickerFilter)(constants_js_1.MIN_RATING_OPTIONS)),
+            (0, types_1.SearchFilter)("min_chapters", "Minimum Chapters", (0, types_1.PickerFilter)(constants_js_1.MIN_CHAPTERS_OPTIONS)),
+            (0, types_1.SearchFilter)("year_min", "Min Year", (0, types_1.TextFilter)(), "e.g. 2015"),
+            (0, types_1.SearchFilter)("year_max", "Max Year", (0, types_1.TextFilter)(), "e.g. 2026"),
+            (0, types_1.SearchFilter)("longstrip", "Long Strip Only", (0, types_1.ToggleFilter)()),
+            (0, types_1.SearchFilter)("author", "Author", (0, types_1.TextFilter)()),
+            (0, types_1.SearchFilter)("artist", "Artist", (0, types_1.TextFilter)())
+          ];
+        }
+        pickerValue(value) {
+          if (typeof value !== "string")
+            return void 0;
+          const trimmed = value.trim();
+          if (!trimmed || trimmed === "any")
+            return void 0;
+          return trimmed;
+        }
+        buildSearchParams(request, settings, hideAdult) {
+          var _a, _b, _c, _d, _e, _f;
+          const query = (_a = request.query) == null ? void 0 : _a.trim();
+          const requestedSort = (_b = request.sort) == null ? void 0 : _b.key;
+          const sortBy = requestedSort && !(requestedSort === "relevance" && !query) ? requestedSort : query ? "relevance" : "latest";
+          const params = {
+            sortBy,
+            sortOrder: ((_c = request.sort) == null ? void 0 : _c.ascending) ? "asc" : "desc",
+            limit: constants_js_1.PAGE_LIMIT
+          };
+          if (query) {
+            params.search = query;
+          }
+          const filters = (_d = request.filters) != null ? _d : {};
+          const genres = this.mergeIncludeExclude(this.combineIncludeExclude(filters.demographics, filters.genres), settings.hiddenGenres);
+          if (genres)
+            params.genres = genres;
+          const customTagsText = typeof filters.custom_tags === "string" ? filters.custom_tags : void 0;
+          const tags = this.mergeIncludeExclude(filters.tags, (0, settings_js_1.getAllHiddenTags)(settings), customTagsText);
+          if (tags)
+            params.tags = tags;
+          const contentRating = this.mergeIncludeExclude(filters.content_rating, []);
+          if (contentRating)
+            params.content_rating = contentRating;
+          const status = this.pickerValue(filters.status);
+          if (status) {
+            params.status = status;
+          }
+          const originValue = filters.origin;
+          if ((_e = originValue == null ? void 0 : originValue.include) == null ? void 0 : _e.length) {
+            params.origin = originValue.include.join(",");
+          }
+          const explicitVolumes = this.pickerValue(filters.volumes);
+          const volumesChoice = explicitVolumes != null ? explicitVolumes : !query && settings.defaultVolumesFilter !== "any" ? settings.defaultVolumesFilter : void 0;
+          if (volumesChoice === "with") {
+            params.has_volumes = "1";
+          } else if (volumesChoice === "without") {
+            params.has_volumes = "0";
+          }
+          const scanlator = this.pickerValue(filters.scanlator);
+          if (scanlator === "with") {
+            params.has_scanlator = "1";
+          } else if (scanlator === "without") {
+            params.has_scanlator = "0";
+          }
+          const bookmarkStatus = this.pickerValue(filters.bookmark_status);
+          const libraryFilter = this.pickerValue(filters.library);
+          const wantsBookmarks = request.scopeId === "bookmarks" || Boolean(bookmarkStatus);
+          if (wantsBookmarks) {
+            params.library = "in";
+          } else if (libraryFilter === "in" || libraryFilter === "out") {
+            params.library = libraryFilter;
+          }
+          const langValue = filters.lang;
+          if ((_f = langValue == null ? void 0 : langValue.include) == null ? void 0 : _f.length) {
+            params.lang = langValue.include.join(",");
+          } else {
+            params.lang = "all";
+          }
+          const minRating = this.pickerValue(filters.min_rating);
+          if (minRating) {
+            params.min_rating = minRating;
+          }
+          const minChapters = this.pickerValue(filters.min_chapters);
+          if (minChapters) {
+            params.min_chapters = minChapters;
+          }
+          if (typeof filters.year_min === "string") {
+            const yearMin = filters.year_min.trim();
+            if (/^\d{4}$/.test(yearMin))
+              params.year_min = yearMin;
+          }
+          if (typeof filters.year_max === "string") {
+            const yearMax = filters.year_max.trim();
+            if (/^\d{4}$/.test(yearMax))
+              params.year_max = yearMax;
+          }
+          if (filters.longstrip === true) {
+            params.format = "longstrip";
+          }
+          if (typeof filters.author === "string" && filters.author.trim()) {
+            params.author = filters.author.trim();
+          }
+          if (typeof filters.artist === "string" && filters.artist.trim()) {
+            params.artist = filters.artist.trim();
+          }
+          if (settings.bypassAccountFilters) {
+            params.filters = "off";
+          }
+          if (hideAdult) {
+            params.hide_adult = "1";
+          }
+          return params;
+        }
+        async getSearchResults(request, page) {
+          var _a, _b, _c, _d, _e, _f, _g;
+          if (request.scopeId === "bookmarks") {
+            const user = await this.getSessionUser();
+            if (!user) {
+              throw new Error("Sign in to MangaDot in Settings to browse your bookmarks.");
+            }
+          }
+          const settings = await this.getSettings();
+          const statusMapPromise = this.getStatusMap();
+          const hideAdult = await this.shouldHideAdult(settings);
+          const filters = (_a = request.filters) != null ? _a : {};
+          const bookmarkStatusValue = this.pickerValue(filters.bookmark_status);
+          const targetBookmarkStatus = bookmarkStatusValue ? (0, account_js_1.parseTrackStatus)(bookmarkStatusValue) : void 0;
+          const params = this.buildSearchParams(request, settings, hideAdult);
+          const fingerprint = JSON.stringify(params);
+          if (page > 1) {
+            const cursor = this.searchCursors.get(`${fingerprint}::${page}`);
+            if (cursor) {
+              params.cursor = cursor;
+            } else {
+              params.page = page;
+            }
+          }
+          const data = await this.fetchSearchShared(params);
+          const nextCursor = (_b = data.pagination) == null ? void 0 : _b.next_cursor;
+          if (nextCursor) {
+            this.storeCursor(`${fingerprint}::${page + 1}`, nextCursor);
+          }
+          let items = this.applyStatusBadges(((_c = data.manga_list) != null ? _c : []).map((entry) => (0, parsers_js_1.parseMangaItem)(entry, settings.titleLanguage)).filter((item) => !hideAdult || item.rating !== types_1.ContentRating.MATURE), await statusMapPromise);
+          if (targetBookmarkStatus !== void 0) {
+            items = items.filter((item) => item.trackStatus === targetBookmarkStatus);
+          }
+          const totalPages = (_e = (_d = data.pagination) == null ? void 0 : _d.total_pages) != null ? _e : page;
+          const isLastPage = ((_f = data.manga_list) != null ? _f : []).length === 0 || !nextCursor && page >= totalPages;
+          return {
+            items,
+            isLastPage,
+            total: targetBookmarkStatus === void 0 ? (_g = data.pagination) == null ? void 0 : _g.total_results : void 0
+          };
+        }
+        /**
+         * `purpose: "progress"` uses a short TTL and refetches after progress writes;
+         * `purpose: "content"` keeps using cached details across progress writes.
+         */
+        async fetchMangaLoaderData(contentId, purpose = "content") {
+          const cached = this.detailCache.get(contentId);
+          if (cached) {
+            const age = Date.now() - cached.at;
+            const fresh = purpose === "content" ? age < CONTENT_CACHE_TTL_MS : age < PROGRESS_CACHE_TTL_MS && !this.progressStale.has(contentId);
+            if (fresh)
+              return cached.data;
+          }
+          const inFlight = this.detailInFlight.get(contentId);
+          if (inFlight && !(purpose === "progress" && this.progressStale.has(contentId))) {
+            return inFlight;
+          }
+          this.progressStale.delete(contentId);
+          const request = (async () => {
+            var _a;
+            const decoded = await this.fetchTurboRoute(`/manga/${contentId}.data`, {
+              _routes: "pages/MangaDetailPage"
+            });
+            const loaderData = (_a = decoded["pages/MangaDetailPage"]) == null ? void 0 : _a.data;
+            if (!loaderData) {
+              throw new Error(`Unable to read MangaDot details for series ${contentId}.`);
+            }
+            if (this.detailCache.size >= MAX_DETAIL_CACHE_SIZE) {
+              const oldest = this.detailCache.keys().next().value;
+              if (oldest !== void 0)
+                this.detailCache.delete(oldest);
+            }
+            this.detailCache.set(contentId, { data: loaderData, at: Date.now() });
+            return loaderData;
+          })().finally(() => {
+            if (this.detailInFlight.get(contentId) === request) {
+              this.detailInFlight.delete(contentId);
+            }
+          });
+          this.detailInFlight.set(contentId, request);
+          return request;
+        }
+        async getContent(contentId) {
+          const settings = await this.getSettings();
+          const [hideAdult, loaderData] = await Promise.all([
+            this.shouldHideAdult(settings),
+            this.fetchMangaLoaderData(contentId)
+          ]);
+          return (0, parsers_js_1.parseMangaContent)(loaderData, settings, hideAdult);
+        }
+        storePageCount(uploadId, count) {
+          if (typeof count !== "number" || !Number.isFinite(count) || count <= 0) {
+            return;
+          }
+          if (this.chapterPageCounts.size >= MAX_PAGE_COUNT_CACHE_SIZE) {
+            const oldest = this.chapterPageCounts.keys().next().value;
+            if (oldest !== void 0)
+              this.chapterPageCounts.delete(oldest);
+          }
+          this.chapterPageCounts.set(uploadId, Math.floor(count));
+        }
+        async fetchChapters(contentId, languages) {
+          const params = languages.length === 1 ? { lang: languages[0] } : void 0;
+          const rows = await this.fetchJson(`/api/manga/${contentId}/chapters/list`, params);
+          const list = Array.isArray(rows) ? rows : [];
+          for (const row of list) {
+            this.storePageCount(row.id, row.page_count);
+          }
+          return list;
+        }
+        async fetchVolumes(contentId, languages) {
+          const params = languages.length === 1 ? { lang: languages[0] } : void 0;
+          const rows = await this.fetchJson(`/api/manga/${contentId}/volumes`, params);
+          const list = Array.isArray(rows) ? rows : [];
+          for (const row of list) {
+            this.storePageCount(row.id, row.page_count);
+          }
+          return list;
+        }
+        async getChapters(contentId) {
+          const settings = await this.getSettings();
+          const { releaseMode, volumeFallback, chapterLanguages } = settings;
+          if (releaseMode === "chapters") {
+            const chapters2 = await this.fetchChapters(contentId, chapterLanguages);
+            return (0, parsers_js_1.buildChapterList)(chapters2, [], settings);
+          }
+          if (releaseMode === "volumes") {
+            const volumes2 = await this.fetchVolumes(contentId, chapterLanguages);
+            if (volumes2.length === 0 && volumeFallback) {
+              const chapters2 = await this.fetchChapters(contentId, chapterLanguages);
+              return (0, parsers_js_1.buildChapterList)(chapters2, [], settings);
+            }
+            return (0, parsers_js_1.buildChapterList)([], volumes2, settings);
+          }
+          const [chapters, volumes] = await Promise.all([
+            this.fetchChapters(contentId, chapterLanguages),
+            this.fetchVolumes(contentId, chapterLanguages)
+          ]);
+          return (0, parsers_js_1.buildChapterList)(chapters, volumes, settings);
+        }
+        async markChapterOpened(mangaId, uploadId, source) {
+          try {
+            const [settings, user] = await Promise.all([
+              this.getSettings(),
+              this.getSessionUser()
+            ]);
+            if (!user || !settings.syncReadingProgress)
+              return;
+            await this.client.put("/api/progress", {
+              chapter_id: uploadId,
+              manga_id: mangaId,
+              source,
+              current_page: 0,
+              opened: 1,
+              mode: "long-strip"
+            });
+            this.progressStale.add(String(mangaId));
+          } catch {
+          }
+        }
+        async getChapterPages(contentId, chapterId) {
+          var _a, _b, _c;
+          const { uploadId, segment } = (0, parsers_js_1.parseChapterId)(chapterId);
+          const data = await this.fetchJson(`/api/${segment}/${uploadId}/images`);
+          const pages = (0, parsers_js_1.parseChapterPages)((_a = data.images) != null ? _a : []);
+          const numericId = Number(uploadId);
+          const mangaId = (_c = (_b = data.manga) == null ? void 0 : _b.id) != null ? _c : Number(contentId);
+          if (Number.isFinite(numericId) && numericId > 0) {
+            this.storePageCount(numericId, pages.length);
+            this.completedUploads.delete(numericId);
+            this.openedUploads.delete(numericId);
+            this.lastProgressSentAt.delete(numericId);
+            if (Number.isFinite(mangaId) && mangaId > 0) {
+              this.uploadMangaIds.set(numericId, mangaId);
+            }
+          }
+          return pages;
+        }
+        async getContentProgress(id) {
+          var _a, _b, _c, _d;
+          const user = await this.getSessionUser();
+          if (!user)
+            return null;
+          try {
+            const loader = await this.fetchMangaLoaderData(id, "progress");
+            const status = (0, account_js_1.parseTrackStatus)((_a = loader.listEntry) == null ? void 0 : _a.status);
+            const readChapters = (0, account_js_1.parseCompletedChapters)((_c = (_b = loader.progressCompact) == null ? void 0 : _b.chapter) == null ? void 0 : _c.done);
+            const lastReadDate = (0, parsers_js_1.parseTimestamp)((_d = loader.listEntry) == null ? void 0 : _d.updated_at);
+            if (status === void 0 && readChapters.length === 0) {
+              return null;
+            }
+            const data = {};
+            if (status !== void 0)
+              data.status = status;
+            if (readChapters.length > 0)
+              data.readChapters = readChapters;
+            if (lastReadDate)
+              data.lastReadDate = lastReadDate;
+            return data;
+          } catch {
+            return null;
+          }
+        }
+        async onChaptersMarked(id, chapters, isRead) {
+          const [settings, user] = await Promise.all([
+            this.getSettings(),
+            this.getSessionUser()
+          ]);
+          if (!user || !settings.syncReadingProgress)
+            return;
+          if (settings.releaseMode === "volumes")
+            return;
+          const mangaId = Number(id);
+          const numbers = chapters.filter((n) => Number.isFinite(n) && n >= 0);
+          if (!Number.isFinite(mangaId) || numbers.length === 0)
+            return;
+          try {
+            await this.client.post("/api/lists/progress/chapters", {
+              manga_id: mangaId,
+              numbers,
+              read: isRead
+            });
+            this.progressStale.add(id);
+          } catch {
+          }
+        }
+        async onPageRead(contentId, chapterId, page) {
+          var _a;
+          const parsed = (0, parsers_js_1.parseChapterId)(chapterId);
+          const uploadId = Number(parsed.uploadId);
+          if (!Number.isFinite(uploadId) || uploadId <= 0)
+            return;
+          const mangaId = (_a = this.uploadMangaIds.get(uploadId)) != null ? _a : Number(contentId);
+          if (!Number.isFinite(mangaId))
+            return;
+          const firstTurn = !this.openedUploads.has(uploadId);
+          if (firstTurn) {
+            this.openedUploads.add(uploadId);
+            void this.client.post(`/api/manga/${uploadId}/view`, { type: "upload" }).catch(() => {
+            });
+          }
+          const [settings, user] = await Promise.all([
+            this.getSettings(),
+            this.getSessionUser()
+          ]);
+          if (!user || !settings.syncReadingProgress)
+            return;
+          if (firstTurn) {
+            await this.markChapterOpened(mangaId, uploadId, parsed.source);
+            this.lastProgressSentAt.set(uploadId, Date.now());
+          }
+          const currentPage = Math.max(0, Math.floor(page));
+          const totalPages = this.chapterPageCounts.get(uploadId);
+          const isCompleted = totalPages !== void 0 && totalPages > 0 && currentPage >= totalPages ? 1 : 0;
+          if (isCompleted) {
+            if (this.completedUploads.has(uploadId))
+              return;
+            this.completedUploads.add(uploadId);
+          } else {
+            const lastSent = this.lastProgressSentAt.get(uploadId);
+            if (lastSent !== void 0 && Date.now() - lastSent < PROGRESS_UPDATE_INTERVAL_MS) {
+              return;
+            }
+          }
+          const payload = {
+            chapter_id: uploadId,
+            manga_id: mangaId,
+            source: parsed.source,
+            current_page: currentPage,
+            is_completed: isCompleted,
+            mode: "long-strip"
+          };
+          if (totalPages !== void 0) {
+            payload.total_pages = totalPages;
+          }
+          try {
+            await this.client.put("/api/progress", payload);
+            this.lastProgressSentAt.set(uploadId, Date.now());
+            this.progressStale.add(contentId);
+          } catch {
+          }
+        }
+        async onChapterProgress(contentId, chapterId, progression) {
+          if (progression < 0.95)
+            return;
+          const [settings, user] = await Promise.all([
+            this.getSettings(),
+            this.getSessionUser()
+          ]);
+          if (!user || !settings.syncReadingProgress)
+            return;
+          const mangaId = Number(contentId);
+          const parsed = (0, parsers_js_1.parseChapterId)(chapterId);
+          const uploadId = Number(parsed.uploadId);
+          if (!Number.isFinite(mangaId) || !Number.isFinite(uploadId))
+            return;
+          if (this.completedUploads.has(uploadId))
+            return;
+          this.completedUploads.add(uploadId);
+          const totalPages = this.chapterPageCounts.get(uploadId);
+          const payload = {
+            chapter_id: uploadId,
+            manga_id: mangaId,
+            source: parsed.source,
+            current_page: totalPages != null ? totalPages : 0,
+            is_completed: 1,
+            mode: "long-strip"
+          };
+          if (totalPages !== void 0) {
+            payload.total_pages = totalPages;
+          }
+          try {
+            await this.client.put("/api/progress", payload);
+            this.progressStale.add(contentId);
+          } catch {
+          }
+        }
+        async getSettingsPage() {
+          const [settings, user] = await Promise.all([
+            this.getSettings(true),
+            this.getSessionUser(true)
+          ]);
+          return (0, settings_js_1.buildSettingsForm)(settings, user);
+        }
+        async onFormSubmitted(_id, data) {
+          await (0, settings_js_1.saveSettings)(data);
+          this.settingsCache = null;
+          this.settingsInFlight = null;
+          this.invalidateAccountCaches();
+        }
+        async onFormAction(_formId, actionId, _data) {
+          if (actionId === "refresh_account") {
+            this.invalidateAccountCaches();
+            const user = await this.getSessionUser(true);
+            return {
+              reload: true,
+              message: user ? `Signed in as ${user.username}.` : "Not signed in (Guest)."
+            };
+          }
+          if (actionId === "sign_out") {
+            await this.clearAuthentication();
+            return {
+              reload: true,
+              message: "Signed out of MangaDot."
+            };
+          }
+        }
+        async clearAuthentication() {
+          try {
+            await this.client.post("/api/auth/sign-out", {});
+          } catch {
+          }
+          this.invalidateAccountCaches();
+        }
+        async handleURL(url) {
+          var _a;
+          const mangaMatch = url.match(/mangadot\.(?:net|to)\/manga\/(\d+)/i);
+          if (mangaMatch) {
+            return (0, types_1.ContentDestination)(mangaMatch[1]);
+          }
+          const releaseMatch = url.match(/mangadot\.(?:net|to)\/(chapter|volume)\/(\d+)/i);
+          if (!releaseMatch)
+            return null;
+          const kind = releaseMatch[1].toLowerCase();
+          const uploadId = releaseMatch[2];
+          let source = "user";
+          if (kind === "chapter") {
+            const sourceMatch = url.match(/[?&]source=([^&#]+)/i);
+            if (sourceMatch) {
+              source = decodeURIComponent(sourceMatch[1]);
+            }
+          }
+          const segment = source === "user" ? "uploads" : "chapters";
+          try {
+            const data = await this.fetchJson(`/api/${segment}/${uploadId}/images`);
+            const mangaId = (_a = data.manga) == null ? void 0 : _a.id;
+            return mangaId ? (0, types_1.ContentDestination)(String(mangaId)) : null;
+          } catch {
+            return null;
+          }
+        }
+      };
+      __publicField(MangaDotSource, "info", {
+        id: "all.mangadot.net",
+        name: "MangaDot",
+        version: 2,
+        website: constants_js_1.BASE_URL,
+        thumbnail: "mangadot.png",
+        rating: types_1.ContentRating.SUGGESTIVE,
+        minSupportedAppVersion: "7.2.1",
+        languages: constants_js_1.SUPPORTED_LANGUAGES
+      });
+      exports.default = MangaDotSource;
+    }
+  });
+
+  // __temp__/wrappers/mangadot.js
+  var require_mangadot2 = __commonJS({
+    "__temp__/wrappers/mangadot.js"(exports) {
+      init_Buffer();
+      init_process();
+      var runtime = require_runtime();
+      var sourceModule = require_mangadot();
+      var cls = runtime.resolveDefaultExport(sourceModule);
+      exports.SourceMetadata = { "id": "all.mangadot.net", "name": "MangaDot", "version": 2, "website": "https://mangadot.net", "thumbnail": "mangadot.png", "rating": 1, "minSupportedAppVersion": "7.2.1", "languages": ["en", "id", "pt-BR", "es-419", "pl", "fr", "es", "vi", "ru", "it", "ko", "tr", "th", "de", "zh"] };
+      exports.SourceConfiguration = null;
+      exports.bootstrap = function bootstrap() {
+        var args = null;
+        return runtime.instantiateSource(cls, args ? { args } : void 0);
+      };
+    }
+  });
+  return require_mangadot2();
+})();
