@@ -111,7 +111,11 @@ const MAX_CURSOR_CACHE_SIZE = 100;
 const MAX_PAGE_COUNT_CACHE_SIZE = 500;
 const MAX_DETAIL_CACHE_SIZE = 20;
 const ACCOUNT_CACHE_TTL_MS = 5 * 60_000;
-const DETAIL_CACHE_TTL_MS = 15_000;
+// Series details barely change, and Suwatte calls getContent on every page
+// turn while reading, so getContent reuses cached details for a while.
+const CONTENT_CACHE_TTL_MS = 5 * 60_000;
+// getContentProgress needs fresher data (read chapters, list status).
+const PROGRESS_CACHE_TTL_MS = 15_000;
 
 export default class MangaDotSource implements Delegate {
   static info: SourceInfo = {
@@ -150,6 +154,8 @@ export default class MangaDotSource implements Delegate {
     { data: MangaDetailLoaderData; at: number }
   >();
   private detailInFlight = new Map<string, Promise<MangaDetailLoaderData>>();
+  /** Series whose cached progress is outdated by a progress write. */
+  private progressStale = new Set<string>();
 
   getConfiguration(): SourceConfiguration {
     return {
@@ -166,6 +172,7 @@ export default class MangaDotSource implements Delegate {
     this.statusMapInFlight = null;
     this.detailCache.clear();
     this.detailInFlight.clear();
+    this.progressStale.clear();
     this.searchCursors.clear();
   }
 
@@ -1246,19 +1253,36 @@ export default class MangaDotSource implements Delegate {
     };
   }
 
+  /**
+   * `purpose: "progress"` uses a short TTL and refetches after progress writes;
+   * `purpose: "content"` keeps using cached details across progress writes.
+   */
   private async fetchMangaLoaderData(
     contentId: string,
+    purpose: "content" | "progress" = "content",
   ): Promise<MangaDetailLoaderData> {
     const cached = this.detailCache.get(contentId);
-    if (cached && Date.now() - cached.at < DETAIL_CACHE_TTL_MS) {
-      return cached.data;
+    if (cached) {
+      const age = Date.now() - cached.at;
+      const fresh =
+        purpose === "content"
+          ? age < CONTENT_CACHE_TTL_MS
+          : age < PROGRESS_CACHE_TTL_MS && !this.progressStale.has(contentId);
+      if (fresh) return cached.data;
     }
 
+    // A request started before the latest progress write can't satisfy a
+    // progress read; content reads can share it.
     const inFlight = this.detailInFlight.get(contentId);
-    if (inFlight) {
+    if (
+      inFlight &&
+      !(purpose === "progress" && this.progressStale.has(contentId))
+    ) {
       return inFlight;
     }
 
+    // Anything that completes after this point reflects writes made so far.
+    this.progressStale.delete(contentId);
     const request = (async (): Promise<MangaDetailLoaderData> => {
       const decoded = await this.fetchTurboRoute<{
         "pages/MangaDetailPage"?: { data?: MangaDetailLoaderData };
@@ -1427,7 +1451,7 @@ export default class MangaDotSource implements Delegate {
     if (!user) return null;
 
     try {
-      const loader = await this.fetchMangaLoaderData(id);
+      const loader = await this.fetchMangaLoaderData(id, "progress");
       const status = parseTrackStatus(loader.listEntry?.status);
       const readChapters = parseCompletedChapters(
         loader.progressCompact?.chapter?.done,
@@ -1472,7 +1496,7 @@ export default class MangaDotSource implements Delegate {
         numbers,
         read: isRead,
       });
-      this.detailCache.delete(id);
+      this.progressStale.add(id);
     } catch {
       // Never interrupt reading on sync failure.
     }
@@ -1518,7 +1542,7 @@ export default class MangaDotSource implements Delegate {
 
     try {
       await this.client.put("/api/progress", payload);
-      this.detailCache.delete(contentId);
+      this.progressStale.add(contentId);
     } catch {
       // Never interrupt reading on sync failure.
     }
@@ -1559,7 +1583,7 @@ export default class MangaDotSource implements Delegate {
 
     try {
       await this.client.put("/api/progress", payload);
-      this.detailCache.delete(contentId);
+      this.progressStale.add(contentId);
     } catch {
       // Never interrupt reading on sync failure.
     }

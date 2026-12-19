@@ -1158,6 +1158,44 @@ describe("MangaDotSource", () => {
     ).toHaveLength(1);
   });
 
+  it("keeps series details cached across progress writes but refreshes progress", async () => {
+    const { raw, validated } = createSource(true);
+    const getSpy = vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
+      if (url.includes("/api/auth/get-session")) {
+        return makeResponse({
+          session: { id: "s1", userId: "u1" },
+          user: { id: "u1", username: "plehh" },
+        }) as any;
+      }
+      if (url.includes("/manga/47.data")) {
+        return makeResponse(SAMPLE_DETAIL_TURBO) as any;
+      }
+      return makeResponse(SAMPLE_SEARCH_RESPONSE) as any;
+    });
+    vi.spyOn(raw.client, "put").mockResolvedValue(makeResponse({}) as any);
+    const detailCalls = () =>
+      getSpy.mock.calls.filter(([u]) => u === "/manga/47.data").length;
+
+    await validated.getContent("47");
+    expect(detailCalls()).toBe(1);
+
+    // Suwatte calls getContent before every onPageRead while reading.
+    for (const page of [1, 2, 3]) {
+      await validated.getContent("47");
+      await validated.onPageRead!("47", "ch:6100", page);
+    }
+    expect(detailCalls()).toBe(1);
+
+    // Progress reads must see the writes.
+    await validated.getContentProgress!("47");
+    expect(detailCalls()).toBe(2);
+
+    // No writes since: progress reads stay cached, content too.
+    await validated.getContentProgress!("47");
+    await validated.getContent("47");
+    expect(detailCalls()).toBe(2);
+  });
+
   it("parses real captured HAR payloads when local test HAR is present", async () => {
     const harPath = path.resolve(process.cwd(), "test/mangadot.net.har");
     if (!fs.existsSync(harPath)) return;
