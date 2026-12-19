@@ -1222,7 +1222,7 @@ describe("MangaDotSource", () => {
     expect(detailCalls()).toBe(2);
   });
 
-  it("prefetches signed-in Home rows during getHomePage and serves stale rows instantly", async () => {
+  it("shows Home without waiting on the session and loads remembered account rows lazily", async () => {
     const ROOT_HOME = [
       { _1: 2 },
       "pages/HomePage",
@@ -1234,19 +1234,26 @@ describe("MangaDotSource", () => {
       "rows",
       { _9: 10 },
       "forYou",
-      { _11: [12] },
+      { _11: 12 },
       "items",
-      { _13: 14, _15: 16 },
+      [13],
+      { _14: 15, _16: 17 },
       "id",
       2688,
       "title",
       "On the Balcony Again Today",
     ];
-    const mockClient = (raw: MangaDotSource, signedIn: boolean) => {
+    const mockClient = (raw: MangaDotSource, signedIn: boolean, gateRoot = false) => {
       let releaseSession: () => void = () => undefined;
       const sessionGate = new Promise<void>((resolve) => {
         releaseSession = resolve;
       });
+      let releaseRoot: () => void = () => undefined;
+      const rootGate = gateRoot
+        ? new Promise<void>((resolve) => {
+            releaseRoot = resolve;
+          })
+        : Promise.resolve();
       const getSpy = vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
         if (url.includes("/api/auth/get-session")) {
           await sessionGate;
@@ -1259,7 +1266,10 @@ describe("MangaDotSource", () => {
         if (url.includes("/api/lists/status-map")) {
           return makeResponse({ statuses: {} }) as any;
         }
-        if (url.includes("/_root.data")) return makeResponse(ROOT_HOME) as any;
+        if (url.includes("/_root.data")) {
+          await rootGate;
+          return makeResponse(ROOT_HOME) as any;
+        }
         if (url.includes("/api/discovery/following-reads")) {
           return makeResponse({ items: [] }) as any;
         }
@@ -1267,54 +1277,105 @@ describe("MangaDotSource", () => {
       });
       const rootCalls = () =>
         getSpy.mock.calls.filter(([u]) => u === "/_root.data").length;
-      return { releaseSession, rootCalls };
+      return { releaseSession, releaseRoot, rootCalls };
     };
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const feedIds = (home: { feeds: { id: string }[] }) => home.feeds.map((f) => f.id);
 
-    // First launch: nothing remembered yet, so no prefetch before the session check.
+    // First launch: nothing remembered, so Home waits for the session check.
     const first = createSource(true);
     const firstMock = mockClient(first.raw, true);
-    const firstHome = first.validated.getHomePage!();
+    let firstDone = false;
+    const firstHome = first.validated.getHomePage!().then((home) => {
+      firstDone = true;
+      return home;
+    });
     await settle();
+    expect(firstDone).toBe(false);
     expect(firstMock.rootCalls()).toBe(0);
     firstMock.releaseSession();
-    await firstHome;
-    await settle();
+    expect(feedIds(await firstHome)).toContain("bookmarks");
+    // First Home page has no remembered rows yet, so rows come with the page.
+    const firstPage = await first.validated.getItemPage!("home", 1);
+    expect(firstPage.sections.find((s) => s.id === "for_you")?.items?.length).toBe(1);
+    await settle(); // let the remembered state save
 
-    // Next launch: remembered as signed in, so /_root.data starts alongside the session check.
+    // Next launch: remembered as signed in, so Home returns before the session
+    // check and /_root.data starts right away.
     const second = createSource(true);
     const secondMock = mockClient(second.raw, true);
-    const secondHome = second.validated.getHomePage!();
+    const secondHome = await second.validated.getHomePage!();
+    expect(feedIds(secondHome)).toContain("bookmarks");
     await settle();
     expect(secondMock.rootCalls()).toBe(1);
     secondMock.releaseSession();
-    await secondHome;
+    await settle();
+    // Prefetch and session check finished: rows come with the page (no
+    // loading state), and empty rows are left out.
     const page = await second.validated.getItemPage!("home", 1);
-    expect(page.sections.some((s) => s.id === "for_you")).toBe(true);
-    expect(secondMock.rootCalls()).toBe(1);
-    // Empty account rows are left out, not shown as empty sections.
+    expect(page.sections.find((s) => s.id === "for_you")?.items?.length).toBe(1);
     expect(page.sections.some((s) => s.id === "following_reads")).toBe(false);
+    expect(secondMock.rootCalls()).toBe(1);
 
     // A minute later the rows are stale: served immediately, refreshed once in the background.
     const now = Date.now();
     const dateSpy = vi.spyOn(Date, "now").mockReturnValue(now + 60_000);
     const stalePage = await second.validated.getItemPage!("home", 1);
-    expect(stalePage.sections.some((s) => s.id === "for_you")).toBe(true);
+    expect(stalePage.sections.find((s) => s.id === "for_you")?.items?.length).toBe(1);
     expect(secondMock.rootCalls()).toBe(2);
     dateSpy.mockRestore();
 
-    // Guests are remembered too, so their next launch skips the prefetch.
+    // Slow account data: the remembered rows are returned without items so
+    // Suwatte shows them loading, then getPageSectionItems fills them in.
+    const third = createSource(true);
+    const thirdMock = mockClient(third.raw, true, true);
+    await third.validated.getHomePage!();
+    const loadingPage = await third.validated.getItemPage!("home", 1);
+    const forYou = loadingPage.sections.find((s) => s.id === "for_you");
+    expect(forYou).toBeDefined();
+    expect(forYou?.items).toBeUndefined();
+    expect(loadingPage.sections.some((s) => s.id === "following_reads")).toBe(false);
+    const filled = third.validated.getPageSectionItems!("for_you", "home");
+    thirdMock.releaseRoot();
+    thirdMock.releaseSession();
+    expect((await filled).map((item) => item.id)).toEqual(["2688"]);
+    expect(thirdMock.rootCalls()).toBe(1);
+    await settle();
+
+    // A signed-in user with no rows last time still gets them back: the
+    // background refresh updates the remembered rows for the next visit.
+    await ObjectStore.set("home_account_rows", "[]");
+    const fourth = createSource(true);
+    const fourthMock = mockClient(fourth.raw, true);
+    await fourth.validated.getHomePage!();
+    const noRowsPage = await fourth.validated.getItemPage!("home", 1);
+    expect(noRowsPage.sections.some((s) => s.id === "for_you")).toBe(false);
+    fourthMock.releaseSession();
+    await settle();
+    await settle();
+    const fifth = createSource(true);
+    const fifthMock = mockClient(fifth.raw, true, true);
+    await fifth.validated.getHomePage!();
+    const backPage = await fifth.validated.getItemPage!("home", 1);
+    expect(backPage.sections.some((s) => s.id === "for_you")).toBe(true);
+    fifthMock.releaseRoot();
+    fifthMock.releaseSession();
+    await settle();
+
+    // Guests are remembered too once their session check finishes, so their
+    // next launch shows guest tabs right away and skips the prefetch.
     const guest = createSource(true);
     const guestMock = mockClient(guest.raw, false);
-    guestMock.releaseSession();
     await guest.validated.getHomePage!();
+    guestMock.releaseSession();
+    await settle();
     const afterGuest = createSource(true);
     const afterGuestMock = mockClient(afterGuest.raw, false);
-    const afterGuestHome = afterGuest.validated.getHomePage!();
+    const afterGuestHome = await afterGuest.validated.getHomePage!();
+    expect(feedIds(afterGuestHome)).not.toContain("bookmarks");
     await settle();
     expect(afterGuestMock.rootCalls()).toBe(0);
     afterGuestMock.releaseSession();
-    await afterGuestHome;
   });
 
   it("shares identical concurrent search requests", async () => {

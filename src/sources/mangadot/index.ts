@@ -126,6 +126,16 @@ const MAX_SEARCH_SHARE_SIZE = 30;
 const ACCOUNT_ROWS_FRESH_MS = 30_000;
 const ACCOUNT_ROWS_STALE_MS = 10 * 60_000;
 const LAST_SIGNED_IN_KEY = "last_signed_in";
+// Account Home rows that had titles last time; shown as loading rows next
+// launch so Home appears without waiting for the account data.
+const HOME_ACCOUNT_ROWS_KEY = "home_account_rows";
+const ACCOUNT_ROW_IDS = [
+  "continue_reading",
+  "bookmark_updates",
+  "for_you",
+  "following_reads",
+] as const;
+type AccountRowId = (typeof ACCOUNT_ROW_IDS)[number];
 // Mid-chapter progress updates are sent at most this often, like the site's
 // reader; opening and finishing a chapter are always sent.
 const PROGRESS_UPDATE_INTERVAL_MS = 30_000;
@@ -176,6 +186,15 @@ class SharedValue<T> {
     );
     this.inFlight = request;
     return request;
+  }
+
+  /** Whether `get` can answer right away for this key. */
+  has(key: string): boolean {
+    return (
+      this.key === key &&
+      this.value !== null &&
+      Date.now() - this.value.at < this.staleMs
+    );
   }
 
   /** Like refresh, but answers with a stale value right away when it has one. */
@@ -244,6 +263,10 @@ export default class MangaDotSource implements Delegate {
   );
   /** Whether the last session check found a signed-in user (persisted). */
   private lastSignedIn: boolean | null = null;
+  /** Set when the account may have changed, until a session check finishes. */
+  private signedInUnknown = false;
+  /** Account Home rows that had titles last time (persisted). */
+  private knownAccountRows: AccountRowId[] | null | undefined = undefined;
   private searchShared = new Map<
     string,
     { at: number; promise: Promise<SearchResponse> }
@@ -269,6 +292,7 @@ export default class MangaDotSource implements Delegate {
     this.searchShared.clear();
     this.accountRows.clear();
     this.followingReads.clear();
+    this.signedInUnknown = true;
   }
 
   /** GET /api/search, sharing identical in-flight or very recent requests. */
@@ -489,122 +513,213 @@ export default class MangaDotSource implements Delegate {
     });
   }
 
-  private async wasSignedIn(): Promise<boolean> {
+  /**
+   * Signed-in state without a network request: the current session if known,
+   * otherwise the last session check (persisted). null when unknown.
+   */
+  private async knownSignedIn(): Promise<boolean | null> {
     if (this.sessionCache) return Boolean(this.sessionCache.user);
+    if (this.signedInUnknown) return null;
     if (this.lastSignedIn !== null) return this.lastSignedIn;
-    if (typeof ObjectStore === "undefined") return false;
+    if (typeof ObjectStore === "undefined") return null;
     const stored = await ObjectStore.boolean(LAST_SIGNED_IN_KEY).catch(
       () => null,
     );
-    this.lastSignedIn = stored === true;
-    return this.lastSignedIn;
+    if (typeof stored !== "boolean") return null;
+    this.lastSignedIn = stored;
+    return stored;
   }
 
   private async rememberSignedIn(signedIn: boolean): Promise<void> {
+    this.signedInUnknown = false;
     if (this.lastSignedIn === signedIn) return;
     this.lastSignedIn = signedIn;
     if (typeof ObjectStore === "undefined") return;
     await ObjectStore.set(LAST_SIGNED_IN_KEY, signedIn).catch(() => undefined);
   }
 
+  /** Session check that also updates the remembered signed-in state. */
+  private async checkSignedIn(): Promise<boolean> {
+    const user = await this.getSessionUser();
+    void this.rememberSignedIn(Boolean(user));
+    return Boolean(user);
+  }
+
+  private async getKnownAccountRows(): Promise<AccountRowId[] | null> {
+    if (this.knownAccountRows !== undefined) return this.knownAccountRows;
+    let rows: AccountRowId[] | null = null;
+    if (typeof ObjectStore !== "undefined") {
+      const stored = await ObjectStore.get(HOME_ACCOUNT_ROWS_KEY).catch(
+        () => null,
+      );
+      if (typeof stored === "string") {
+        try {
+          const parsed: unknown = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            rows = ACCOUNT_ROW_IDS.filter((id) => parsed.includes(id));
+          }
+        } catch {
+          rows = null;
+        }
+      }
+    }
+    this.knownAccountRows = rows;
+    return rows;
+  }
+
+  private rememberAccountRows(rows: AccountRowId[]): void {
+    const current = this.knownAccountRows;
+    if (current && current.join(",") === rows.join(",")) return;
+    this.knownAccountRows = rows;
+    if (typeof ObjectStore === "undefined") return;
+    void ObjectStore.set(HOME_ACCOUNT_ROWS_KEY, JSON.stringify(rows)).catch(
+      () => undefined,
+    );
+  }
+
   /**
-   * Starts loading signed-in Home rows while getHomePage waits on the session
-   * check, so getItemPage rarely has to wait for them. Skipped for guests.
+   * Starts loading signed-in Home rows while Home is being set up, so the
+   * rows are often ready by the time getItemPage runs. Skipped for guests.
    */
   private prefetchAccountRows(): void {
     void (async () => {
-      if (!(await this.wasSignedIn())) return;
+      if ((await this.knownSignedIn()) !== true) return;
       const settings = await this.getSettings();
       const hideAdult = await this.shouldHideAdult(settings);
       await Promise.all([
         this.fetchAccountRows(hideAdult),
         this.fetchFollowingReadsRaw(),
+        this.getStatusMap(),
       ]);
     })().catch(() => undefined);
   }
 
-  private async fetchAccountHomeSections(
+  private accountRowSection(
+    id: AccountRowId,
+  ): ItemPageResponse["sections"][number] {
+    switch (id) {
+      case "continue_reading":
+        return {
+          id,
+          title: "Continue Reading",
+          style: PageSectionStyle.READABLE,
+        };
+      case "bookmark_updates":
+        return {
+          id,
+          title: "Bookmark Updates",
+          style: PageSectionStyle.DEFAULT,
+          destination: ItemListDestination({ key: "bookmarks" }, "Bookmarks"),
+        };
+      case "for_you":
+        return {
+          id,
+          title: "For You",
+          subtitle: "Recommended based on your account",
+          style: PageSectionStyle.DEFAULT,
+          destination: ItemListDestination({ key: "for_you" }, "For You"),
+        };
+      case "following_reads":
+        return {
+          id,
+          title: "Following Reads",
+          subtitle: "What people you follow are reading",
+          style: PageSectionStyle.DEFAULT,
+        };
+    }
+  }
+
+  /** Items for every account Home row; also remembers which rows had any. */
+  private async fetchAccountRowItems(
     settings: SourceSettings,
     hideAdult: boolean,
-  ): Promise<ItemPageResponse["sections"]> {
-    try {
-      const [accountRows, followingEntries, statusMap] = await Promise.all([
-        this.fetchAccountRows(hideAdult),
-        this.fetchFollowingReadsRaw().catch(() => [] as MangaSummary[]),
-        this.getStatusMap(),
-      ]);
-      if (!accountRows.authenticated) return [];
+  ): Promise<Record<AccountRowId, Item[]>> {
+    const [accountRows, followingEntries, statusMap] = await Promise.all([
+      this.fetchAccountRows(hideAdult),
+      this.fetchFollowingReadsRaw().catch(() => [] as MangaSummary[]),
+      this.getStatusMap(),
+    ]);
+    const empty: Record<AccountRowId, Item[]> = {
+      continue_reading: [],
+      bookmark_updates: [],
+      for_you: [],
+      following_reads: [],
+    };
+    if (!accountRows.authenticated) return empty;
 
-      const keepItem = (item: Item) =>
-        !hideAdult || item.rating !== ContentRating.MATURE;
-      const sections: ItemPageResponse["sections"] = [];
-
-      const historyItems = this.applyStatusBadges(
+    const keepItem = (item: Item) =>
+      !hideAdult || item.rating !== ContentRating.MATURE;
+    const items: Record<AccountRowId, Item[]> = {
+      continue_reading: this.applyStatusBadges(
         accountRows.history
           .map((entry) => parseHistoryItem(entry, settings.titleLanguage))
           .filter(keepItem),
         statusMap,
-      );
-      if (historyItems.length > 0) {
-        sections.push({
-          id: "continue_reading",
-          title: "Continue Reading",
-          style: PageSectionStyle.READABLE,
-          items: historyItems,
-        });
-      }
-
-      const bookmarkItems = accountRows.bookmarkUpdates
+      ),
+      bookmark_updates: accountRows.bookmarkUpdates
         .map((entry) => parseBookmarkUpdateItem(entry, settings.titleLanguage))
-        .filter(keepItem);
-      if (bookmarkItems.length > 0) {
-        sections.push({
-          id: "bookmark_updates",
-          title: "Bookmark Updates",
-          style: PageSectionStyle.DEFAULT,
-          items: bookmarkItems,
-          destination: ItemListDestination({ key: "bookmarks" }, "Bookmarks"),
-        });
-      }
-
-      const forYouItems = this.applyStatusBadges(
+        .filter(keepItem),
+      for_you: this.applyStatusBadges(
         accountRows.forYou
           .map((entry) => parseMangaItem(entry, settings.titleLanguage))
           .filter(keepItem),
         statusMap,
-      );
-      if (forYouItems.length > 0) {
-        sections.push({
-          id: "for_you",
-          title: "For You",
-          subtitle: "Recommended based on your account",
-          style: PageSectionStyle.DEFAULT,
-          items: forYouItems,
-          destination: ItemListDestination({ key: "for_you" }, "For You"),
-        });
-      }
-
-      const followingItems = this.applyStatusBadges(
+      ),
+      following_reads: this.applyStatusBadges(
         followingEntries
           .filter((entry) => entry.id != null || entry.manga_id != null)
           .map((entry) => parseMangaItem(entry, settings.titleLanguage))
           .filter(keepItem),
         statusMap,
-      );
-      if (followingItems.length > 0) {
-        sections.push({
-          id: "following_reads",
-          title: "Following Reads",
-          subtitle: "What people you follow are reading",
-          style: PageSectionStyle.DEFAULT,
-          items: followingItems,
-        });
-      }
+      ),
+    };
+    this.rememberAccountRows(
+      ACCOUNT_ROW_IDS.filter((id) => items[id].length > 0),
+    );
+    return items;
+  }
 
-      return sections;
+  /** Account rows with their items; rows without titles are left out. */
+  private async fetchAccountHomeSections(
+    settings: SourceSettings,
+    hideAdult: boolean,
+  ): Promise<ItemPageResponse["sections"]> {
+    try {
+      const items = await this.fetchAccountRowItems(settings, hideAdult);
+      return ACCOUNT_ROW_IDS.filter((id) => items[id].length > 0).map(
+        (id) => ({ ...this.accountRowSection(id), items: items[id] }),
+      );
     } catch {
       return [];
     }
+  }
+
+  /**
+   * Account rows for Home page 1. Uses loaded data when it's ready; otherwise
+   * returns the rows that had titles last time without items, so Suwatte
+   * shows them loading (getPageSectionItems fills them in).
+   */
+  private async homeAccountSections(
+    settings: SourceSettings,
+    hideAdult: boolean,
+  ): Promise<ItemPageResponse["sections"]> {
+    const signedIn =
+      (await this.knownSignedIn()) ?? (await this.checkSignedIn());
+    if (!signedIn) return [];
+
+    // Ready means nothing left to wait for, including library badges (which
+    // wait on the session check).
+    const ready =
+      this.accountRows.has(hideAdult ? "0" : "both") &&
+      this.followingReads.has("following") &&
+      this.statusMapCache !== null &&
+      Date.now() - this.statusMapCache.at < ACCOUNT_CACHE_TTL_MS;
+    const known = ready ? null : await this.getKnownAccountRows();
+    if (!known) return this.fetchAccountHomeSections(settings, hideAdult);
+    // Refresh which rows have titles (shares the requests the rows make), so
+    // a row that gained or lost titles is right on the next Home visit.
+    void this.fetchAccountRowItems(settings, hideAdult).catch(() => undefined);
+    return known.map((id) => this.accountRowSection(id));
   }
 
   private storeCursor(key: string, cursor: string): void {
@@ -696,8 +811,12 @@ export default class MangaDotSource implements Delegate {
 
   async getHomePage(): Promise<HomePage> {
     this.prefetchAccountRows();
-    const user = await this.getSessionUser();
-    void this.rememberSignedIn(Boolean(user));
+    // Use the last known sign-in state so Home appears right away; the
+    // session check still runs and corrects the tabs on the next visit.
+    const known = await this.knownSignedIn();
+    const sessionCheck = this.checkSignedIn();
+    const user = known ?? (await sessionCheck.catch(() => false));
+    if (known !== null) sessionCheck.catch(() => undefined);
     const feeds: HomePage["feeds"] = [
       {
         id: "home",
@@ -775,14 +894,8 @@ export default class MangaDotSource implements Delegate {
       };
     }
 
-    const [hideAdult, user] = await Promise.all([
-      this.shouldHideAdult(settings),
-      this.getSessionUser(),
-    ]);
-    // Usually already loaded by the prefetch started in getHomePage.
-    const accountSections = user
-      ? await this.fetchAccountHomeSections(settings, hideAdult)
-      : [];
+    const hideAdult = await this.shouldHideAdult(settings);
+    const accountSections = await this.homeAccountSections(settings, hideAdult);
 
     const rangeSubtitle = HOME_RANGE_LABELS[settings.homeRange] ?? "This week";
     const hiddenGenresLower = new Set(
@@ -880,6 +993,14 @@ export default class MangaDotSource implements Delegate {
     _pageKey: string,
   ): Promise<Item[]> {
     const settings = await this.getSettings();
+
+    if ((ACCOUNT_ROW_IDS as readonly string[]).includes(sectionKey)) {
+      const hideAdult = await this.shouldHideAdult(settings);
+      const items = await this.fetchAccountRowItems(settings, hideAdult);
+      // Empty only if the row lost its titles since last time; it's left
+      // out from the next launch on.
+      return items[sectionKey as AccountRowId];
+    }
 
     if (sectionKey === "browse_all_1") {
       const originFilter = this.buildBrowseOriginFilter(settings.homeTypes);
