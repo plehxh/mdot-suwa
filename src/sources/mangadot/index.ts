@@ -282,7 +282,9 @@ export default class MangaDotSource implements Delegate {
 
   getConfiguration(): SourceConfiguration {
     return {
-      imageReferer: `${BASE_URL}/`,
+      // No imageReferer: MangaDot blocks .jpg/.png covers whose Referer is the
+      // other mirror, and Suwatte may keep the Referer from load time after a
+      // mirror switch. Covers and pages load fine without one on both mirrors.
       endpoint: ["anilist", "mal", "kitsu", "mangaupdates", "mangadex"],
       urlHosts: MIRROR_HOSTS,
     };

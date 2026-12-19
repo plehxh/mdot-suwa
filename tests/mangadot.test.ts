@@ -298,7 +298,8 @@ describe("MangaDotSource", () => {
   it("exposes valid configuration and handles MangaDot URLs", async () => {
     const { validated } = createSource(true);
     const config = validated.getConfiguration!();
-    expect(config.imageReferer).toBe("https://mangadot.net/");
+    // A cross-mirror Referer gets .jpg/.png covers blocked, so none is sent.
+    expect(config.imageReferer).toBeUndefined();
     expect(config.useClientForImageRequests).toBeUndefined();
     expect(config.endpoint).toContain("anilist");
     expect(config.urlHosts).toContain("mangadot.net");
