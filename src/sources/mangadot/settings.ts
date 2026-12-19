@@ -16,6 +16,9 @@ import type { SessionUser } from "./account.js";
 import {
   BASE_URL,
   GENRE_NAMES,
+  hostOf,
+  MIRRORS,
+  type Mirror,
   HOME_TYPE_OPTIONS,
   LANGUAGE_OPTIONS,
   POPULAR_TAGS,
@@ -28,6 +31,7 @@ export type DefaultVolumesFilter = "any" | "with" | "without";
 export type AdultMode = "follow" | "all" | "safe";
 
 export interface SourceSettings {
+  mirror: Mirror;
   releaseMode: ReleaseMode;
   volumeFallback: boolean;
   chapterLanguages: string[];
@@ -45,6 +49,7 @@ export interface SourceSettings {
 }
 
 export const SETTING_KEYS = {
+  mirror: "mirror",
   releaseMode: "release_mode",
   volumeFallback: "volume_fallback",
   chapterLanguages: "chapter_languages",
@@ -64,6 +69,7 @@ export const SETTING_KEYS = {
 const ALL_HOME_TYPES = HOME_TYPE_OPTIONS.map((option) => option.id);
 
 export const DEFAULT_SETTINGS: SourceSettings = {
+  mirror: "net",
   releaseMode: "both",
   volumeFallback: true,
   chapterLanguages: ["en"],
@@ -129,6 +135,7 @@ export async function readSettings(): Promise<SourceSettings> {
   }
 
   const [
+    mirror,
     releaseMode,
     volumeFallback,
     chapterLanguages,
@@ -144,6 +151,7 @@ export async function readSettings(): Promise<SourceSettings> {
     bypassAccountFilters,
     syncReadingProgress,
   ] = await Promise.all([
+    ObjectStore.string(SETTING_KEYS.mirror).catch(() => null),
     ObjectStore.string(SETTING_KEYS.releaseMode).catch(() => null),
     ObjectStore.boolean(SETTING_KEYS.volumeFallback).catch(() => null),
     ObjectStore.get(SETTING_KEYS.chapterLanguages).catch(() => null),
@@ -163,6 +171,7 @@ export async function readSettings(): Promise<SourceSettings> {
   const parsedHomeTypes = asStringArray(homeTypes, DEFAULT_SETTINGS.homeTypes);
 
   return {
+    mirror: mirror === "to" || mirror === "net" ? mirror : DEFAULT_SETTINGS.mirror,
     releaseMode:
       releaseMode === "chapters" ||
       releaseMode === "volumes" ||
@@ -250,6 +259,7 @@ export async function buildSettingsForm(
     appSupports("formButton"),
   ]);
 
+  const mirrorHost = hostOf(BASE_URL);
   const accountViews: UIView[] = [];
   if (supportsText) {
     accountViews.push(
@@ -263,7 +273,7 @@ export async function buildSettingsForm(
 
   accountViews.push(
     UIWebViewButton({
-      title: user ? "Open MangaDot Account" : "Sign in to MangaDot",
+      title: user ? `Open ${mirrorHost} Account` : `Sign in to ${mirrorHost}`,
       url: { url: `${BASE_URL}/login` },
     }),
   );
@@ -315,6 +325,21 @@ export async function buildSettingsForm(
 
   return {
     sections: [
+      {
+        header: "Mirror",
+        views: [
+          UIPicker({
+            id: SETTING_KEYS.mirror,
+            title: "Mirror",
+            currentValue: current.mirror,
+            defaultValue: DEFAULT_SETTINGS.mirror,
+            options: (Object.keys(MIRRORS) as Mirror[]).map((id) => ({
+              id,
+              title: hostOf(MIRRORS[id]),
+            })),
+          }),
+        ],
+      },
       {
         header: "Account",
         footer:

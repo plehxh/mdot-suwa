@@ -33,7 +33,6 @@ import type {
   VolumeRow,
 } from "./types.js";
 
-const FALLBACK_COVER_URL = `${BASE_URL}/icon-192.png`;
 
 export function resolveUrl(path?: string | null): string | undefined {
   if (!path) return undefined;
@@ -319,7 +318,7 @@ export function parseMangaContent(
   }
 
   const title = pickTitle(manga, settings.titleLanguage);
-  const coverImage = resolveUrl(manga.photo) ?? FALLBACK_COVER_URL;
+  const coverImage = resolveUrl(manga.photo) ?? `${BASE_URL}/icon-192.png`;
   const bannerImage = resolveUrl(manga.banner_image);
   const rating = parseRating(manga);
 

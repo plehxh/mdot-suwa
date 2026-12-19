@@ -14,6 +14,7 @@ import MangaDotSource from "../src/sources/mangadot/index.js";
 import { parseMangaContent } from "../src/sources/mangadot/parsers.js";
 import { DEFAULT_SETTINGS } from "../src/sources/mangadot/settings.js";
 import { decodeTurboStreamText } from "../src/sources/mangadot/turbo.js";
+import { setMirror } from "../src/sources/mangadot/constants.js";
 
 function makeResponse(
   body: unknown,
@@ -602,7 +603,8 @@ describe("MangaDotSource", () => {
       return makeResponse(SAMPLE_SEARCH_RESPONSE) as any;
     });
     const form = await validated.getSettingsPage!();
-    expect(form?.sections).toHaveLength(5);
+    expect(form?.sections).toHaveLength(6);
+    expect(form?.sections[0]?.header).toBe("Mirror");
 
     vi.spyOn(raw.client, "get").mockResolvedValue(
       makeResponse("<html><title>Just a moment...</title></html>", 403, {
@@ -1417,6 +1419,65 @@ describe("MangaDotSource", () => {
       "https://mangadot.net/uploads/cover_80072bba61064aeb.webp",
     );
     expect(cover("/uploads/covers/x.jpg")).toBe("https://mangadot.net/uploads/covers/x.jpg");
+  });
+
+  it("switches every request, link, and image to the selected mirror", async () => {
+    try {
+      await ObjectStore.set("mirror", "to");
+      const { raw, validated } = createSource(true);
+      const headers = new Map<string, string>([["Referer", "https://mangadot.net/"]]);
+      const request = {
+        url: "https://mangadot.net/api/search?limit=2",
+        headers: {
+          get: (name: string) => headers.get(name) ?? null,
+          set: (name: string, value: string) => void headers.set(name, value),
+        },
+      };
+      const rewritten = await (raw as any).applyMirror(request);
+      expect(rewritten.url).toBe("https://mangadot.to/api/search?limit=2");
+      expect(headers.get("Referer")).toBe("https://mangadot.to/");
+
+      // Other hosts are left alone.
+      const other = { ...request, url: "https://uploads.mangadex.org/x.jpg" };
+      expect((await (raw as any).applyMirror(other)).url).toBe(
+        "https://uploads.mangadex.org/x.jpg",
+      );
+
+      // Covers, page images, and web links use the mirror too.
+      vi.spyOn(raw.client, "get").mockImplementation(async (url) => {
+        if (url.includes("/api/auth/get-session")) return makeResponse(null) as any;
+        return makeResponse(SAMPLE_SEARCH_RESPONSE) as any;
+      });
+      const results = await validated.getSearchResults({ query: "x" }, 1);
+      const first = results.items[0];
+      expect(first?.webUrl).toMatch(/^https:\/\/mangadot\.to\/manga\//);
+      if (first?.coverImage?.includes("mangadot.")) {
+        expect(first.coverImage).toMatch(/^https:\/\/mangadot\.to\//);
+      }
+
+      // Links from either domain open in the source.
+      expect(validated.getConfiguration!().urlHosts).toEqual(["mangadot.net", "mangadot.to"]);
+      expect(await validated.handleURL!("https://mangadot.to/manga/2688")).toEqual({
+        content: { props: "2688", title: null },
+      });
+
+      const form = await validated.getSettingsPage!();
+      const account = JSON.stringify(form?.sections[1]);
+      expect(account).toContain("mangadot.to/login");
+      expect(account).toContain("Sign in to mangadot.to");
+    } finally {
+      setMirror("net");
+    }
+  });
+
+  it("doesn't use browser/Node globals missing from Suwatte's runtime", () => {
+    // Suwatte's JavaScriptCore has no URL or URLSearchParams; tests run in
+    // Node, which does, so a mistake would only show up on device.
+    const dir = path.join(__dirname, "../src/sources/mangadot");
+    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".ts"))) {
+      const code = fs.readFileSync(path.join(dir, file), "utf8");
+      expect(code, file).not.toMatch(/\bnew URL\(|\bURL\.|\bURLSearchParams\b/);
+    }
   });
 
   it("parses real captured HAR payloads when local test HAR is present", async () => {

@@ -18,6 +18,7 @@ import {
   type Delegate,
   type Destination,
   type HomePage,
+  type HttpRequest,
   type HttpResponse,
   type Item,
   type ItemListRequest,
@@ -49,6 +50,9 @@ import {
 import {
   ADULT_GENRES,
   BASE_URL,
+  MIRROR_HOSTS,
+  setMirror,
+  toMirrorUrl,
   BOOKMARK_STATUS_OPTIONS,
   CONTENT_RATING_OPTIONS,
   DEMOGRAPHIC_OPTIONS,
@@ -229,6 +233,10 @@ export default class MangaDotSource implements Delegate {
     cloudflareResolutionURL: `${BASE_URL}/`,
   });
 
+  private mirrorInstalled = this.client.interceptors.request.use((request) =>
+    this.applyMirror(request),
+  );
+
   private searchCursors = new Map<string, string>();
   private chapterPageCounts = new Map<number, number>();
   private completedUploads = new Set<number>();
@@ -276,8 +284,20 @@ export default class MangaDotSource implements Delegate {
     return {
       imageReferer: `${BASE_URL}/`,
       endpoint: ["anilist", "mal", "kitsu", "mangaupdates", "mangadex"],
-      urlHosts: ["mangadot.net"],
+      urlHosts: MIRROR_HOSTS,
     };
+  }
+
+  /**
+   * Sends every request to the selected mirror. The app keeps cookies per
+   * domain, so each mirror uses its own login.
+   */
+  private async applyMirror(request: HttpRequest): Promise<HttpRequest> {
+    await this.getSettings();
+    request.url = toMirrorUrl(request.url);
+    const referer = request.headers.get("Referer");
+    if (referer) request.headers.set("Referer", toMirrorUrl(referer));
+    return request;
   }
 
   private invalidateAccountCaches(): void {
@@ -333,6 +353,7 @@ export default class MangaDotSource implements Delegate {
 
     const request = readSettings()
       .then((settings) => {
+        setMirror(settings.mirror);
         this.settingsCache = settings;
         return settings;
       })
@@ -1945,13 +1966,13 @@ export default class MangaDotSource implements Delegate {
   }
 
   async handleURL(url: string): Promise<Destination | null> {
-    const mangaMatch = url.match(/mangadot\.net\/manga\/(\d+)/i);
+    const mangaMatch = url.match(/mangadot\.(?:net|to)\/manga\/(\d+)/i);
     if (mangaMatch) {
       return ContentDestination(mangaMatch[1]);
     }
 
     const releaseMatch = url.match(
-      /mangadot\.net\/(chapter|volume)\/(\d+)/i,
+      /mangadot\.(?:net|to)\/(chapter|volume)\/(\d+)/i,
     );
     if (!releaseMatch) return null;
 

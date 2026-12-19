@@ -1,6 +1,34 @@
 import type { LabeledOption } from "@suwatte/toolchain/types";
 
-export const BASE_URL = "https://mangadot.net";
+export const MIRRORS = {
+  net: "https://mangadot.net",
+  to: "https://mangadot.to",
+} as const;
+export type Mirror = keyof typeof MIRRORS;
+export const MIRROR_HOSTS = ["mangadot.net", "mangadot.to"];
+
+/**
+ * Origin of the selected mirror. Reassigned by setMirror when settings load;
+ * imports see the current value.
+ */
+export let BASE_URL: string = MIRRORS.net;
+
+export function setMirror(mirror: Mirror): void {
+  BASE_URL = MIRRORS[mirror] ?? MIRRORS.net;
+}
+
+/** "https://mangadot.to/x" → "mangadot.to" (Suwatte has no URL class). */
+export function hostOf(url: string): string {
+  return url.replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0];
+}
+
+/** Points a mangadot.net/.to URL at the selected mirror; other URLs unchanged. */
+export function toMirrorUrl(url: string): string {
+  return url.replace(
+    /^https:\/\/(?:www\.)?mangadot\.(?:net|to)(?=[/?#]|$)/i,
+    BASE_URL,
+  );
+}
 export const PAGE_LIMIT = 56;
 export const SECTION_LIMIT = 20;
 
