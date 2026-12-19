@@ -768,10 +768,9 @@ export default class MangaDotSource implements Delegate {
       return result.items;
     }
 
-    const [hideAdult, statusMap] = await Promise.all([
-      this.shouldHideAdult(settings),
-      this.getStatusMap(),
-    ]);
+    // Fetch library badges alongside the request instead of before it.
+    const statusMapPromise = this.getStatusMap();
+    const hideAdult = await this.shouldHideAdult(settings);
     const hiddenTags = getAllHiddenTags(settings);
     const hasGlobalTermFilters =
       settings.hiddenGenres.length > 0 || hiddenTags.length > 0;
@@ -797,7 +796,7 @@ export default class MangaDotSource implements Delegate {
       const items = (data.manga_list ?? [])
         .map((entry) => parseMangaItem(entry, settings.titleLanguage))
         .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
-      return this.applyStatusBadges(items, statusMap);
+      return this.applyStatusBadges(items, await statusMapPromise);
     }
 
     // When global hidden genres/tags or account filter bypass are active,
@@ -833,7 +832,7 @@ export default class MangaDotSource implements Delegate {
       const items = (data.manga_list ?? [])
         .map((entry) => parseMangaItem(entry, settings.titleLanguage))
         .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
-      return this.applyStatusBadges(items, statusMap);
+      return this.applyStatusBadges(items, await statusMapPromise);
     }
 
     const params: Record<string, Primitive> = {
@@ -861,7 +860,7 @@ export default class MangaDotSource implements Delegate {
     const items = (data.items ?? [])
       .map((entry) => parseMangaItem(entry, settings.titleLanguage))
       .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE);
-    return this.applyStatusBadges(items, statusMap);
+    return this.applyStatusBadges(items, await statusMapPromise);
   }
 
   async getCustomFeeds(): Promise<SourceFeed[]> {
@@ -895,10 +894,9 @@ export default class MangaDotSource implements Delegate {
   ): Promise<PagedItemList> {
     if (request.key === "for_you") {
       const settings = await this.getSettings();
-      const [hideAdult, statusMap] = await Promise.all([
-        this.shouldHideAdult(settings),
-        this.getStatusMap(),
-      ]);
+      // Fetch library badges alongside the request instead of before it.
+      const statusMapPromise = this.getStatusMap();
+      const hideAdult = await this.shouldHideAdult(settings);
       const data = await this.fetchJson<MangaItemsResponse>(
         "/api/manga/for-you",
         {
@@ -911,7 +909,7 @@ export default class MangaDotSource implements Delegate {
           .filter((entry) => entry.id != null || entry.manga_id != null)
           .map((entry) => parseMangaItem(entry, settings.titleLanguage))
           .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE),
-        statusMap,
+        await statusMapPromise,
       );
       return { items, isLastPage: true };
     }
@@ -1235,10 +1233,9 @@ export default class MangaDotSource implements Delegate {
     }
 
     const settings = await this.getSettings();
-    const [hideAdult, statusMap] = await Promise.all([
-      this.shouldHideAdult(settings),
-      this.getStatusMap(),
-    ]);
+    // Fetch library badges alongside the request instead of before it.
+    const statusMapPromise = this.getStatusMap();
+    const hideAdult = await this.shouldHideAdult(settings);
 
     const filters = (request.filters ?? {}) as Record<string, unknown>;
     const bookmarkStatusValue = this.pickerValue(filters.bookmark_status);
@@ -1268,7 +1265,7 @@ export default class MangaDotSource implements Delegate {
       (data.manga_list ?? [])
         .map((entry) => parseMangaItem(entry, settings.titleLanguage))
         .filter((item) => !hideAdult || item.rating !== ContentRating.MATURE),
-      statusMap,
+      await statusMapPromise,
     );
 
     if (targetBookmarkStatus !== undefined) {
